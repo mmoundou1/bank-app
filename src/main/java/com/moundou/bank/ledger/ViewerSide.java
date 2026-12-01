@@ -1,35 +1,20 @@
 package com.moundou.bank.ledger;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.UUID;
 
-/**
- * Fast suite. The two pure steps of the Dashboard (MB-15, MB-17), as specified on its
- * feature page (30572588): section 8.3 and Example 3. This is the specification for
- * ViewerSide: when every test passes, both steps are right.
- *
- * Job 1, ViewerSide.balance(aNetMinor, viewerIsMemberA): a pair_net amount is from
- * member_a's side; turn it to the viewer's side (positive: they owe you). The sign is
- * flipped because of whose side the number is from, never because it is negative.
- *
- * Job 2, ViewerSide.placeCorrections(oldestFirst): the approved records between two
- * people, in the query's order; each correction moves to directly under the record it
- * undoes, everything else keeps its place. A correction whose target is not in the
- * list is a bug, so it stops with an IllegalStateException rather than show a screen
- * whose lines don't add up to its balance.
- *
- * Rows are built by hand; nothing touches a database.
- */
+public final class ViewerSide {
 
-public class ViewerSide {
+    private ViewerSide() {}
+
     public static long balance(long aNetMinor, boolean viewerIsMemberA) {
         return viewerIsMemberA ? aNetMinor : -aNetMinor;
     }
 
     public static List<LedgerTransaction> placeCorrections(List<LedgerTransaction> given) {
-
-        if (given == null || given.isEmpty()) {
-            return List.of();
-        }
 
         List<LedgerTransaction> originals = new ArrayList<>();
         Map<UUID, List<LedgerTransaction>> correctionsByTarget = new HashMap<>();
