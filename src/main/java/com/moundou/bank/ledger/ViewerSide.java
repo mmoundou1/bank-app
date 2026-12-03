@@ -6,6 +6,12 @@ import java.util.Map;
 import java.util.HashMap;
 import java.util.UUID;
 
+/**
+ * The two pure steps of the Dashboard's person screens: a pair_net balance turned to
+ * the viewer's side (8.3), and each correction placed under the record it undoes.
+ * Pure code, no database. Called by DashboardService. Specified by ViewerSideTests.
+ */
+
 public final class ViewerSide {
 
     private ViewerSide() {}
@@ -53,7 +59,6 @@ public final class ViewerSide {
                             " reference missing target transaction(s) " + correctionsByTarget.keySet()
             );
         }
-
 
         return result;
 
