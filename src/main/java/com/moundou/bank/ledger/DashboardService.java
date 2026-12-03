@@ -18,7 +18,7 @@ public class DashboardService {
     private final DualConfirmationService dualConfirmationService;
     private final MemberDirectory members;
     private final NetPositionCache cache;
-    private final TransactionTemplate snapshot;  // CHANGED: was the transaction manager itself
+    private final TransactionTemplate snapshot;
 
     public sealed interface Net {
         record Live(List<NetLine>  lines) implements Net {}
@@ -26,13 +26,13 @@ public class DashboardService {
         record Unavailable() implements Net {}
     }
 
-    public record Home(Net net, Optional<String> displayName,                    // CHANGED: ADDED displayName (decided 2026-12-03)
+    public record Home(Net net, Optional<String> displayName,
                        Optional<DualConfirmationService.TransactionQueue> queue, Optional<List<HomeLoan>> loans) {}
     public record HomeLoan(ActiveLoan loan, LoanAction action) {}
     public record PersonLine(UUID otherId, String otherName, boolean otherActive, Currency currency, long balanceMinor) {}
     public record PersonScreen(UUID otherId, String otherName, boolean otherActive,
                                                                     boolean cannotSettle, List<CurrencyGroup> groups) {}
-    public record CurrencyGroup(Currency currency, long balanceMinor, List<PersonRecord> records) {}   // CHANGED: was List<LedgerTransaction>
+    public record CurrencyGroup(Currency currency, long balanceMinor, List<PersonRecord> records) {}
 
     /**
      * ADDED: one record on the person screen with the sentence it reads as for the viewer
