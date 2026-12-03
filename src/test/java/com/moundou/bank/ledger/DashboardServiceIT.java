@@ -7,6 +7,7 @@ import com.moundou.bank.ledger.DashboardService.Home;
 import com.moundou.bank.ledger.DashboardService.HomeLoan;
 import com.moundou.bank.ledger.DashboardService.Net;
 import com.moundou.bank.ledger.DashboardService.PersonLine;
+import com.moundou.bank.ledger.DashboardService.PersonRecord;
 import com.moundou.bank.ledger.DashboardService.PersonScreen;
 import com.moundou.bank.notification.OutboxWriter;
 import com.moundou.bank.support.LedgerFixtures;
@@ -123,6 +124,7 @@ class DashboardServiceIT {
 
             assertThat(home.net()).isEqualTo(new Net.Live(List.of(
                     new NetLine(EUR, -1_500), new NetLine(USD, 3_000), new NetLine(XAF, 10_000))));
+            assertThat(home.displayName()).contains("Ama");
             assertThat(home.queue()).hasValueSatisfying(queue -> {
                 assertThat(queue.toDecide()).isEmpty();
                 assertThat(queue.waiting()).extracting(LedgerTransaction::id).containsExactly(e.pending5());
@@ -144,6 +146,13 @@ class DashboardServiceIT {
 
             assertThat(home.net()).isEqualTo(new Net.Live(List.of()));
             assertThat(home.loans()).contains(List.of());
+        }
+
+        @Test
+        void aNewDisplayNameShowsOnTheNextLoad() {                                 // decided 2026-12-03
+            jdbc.sql("UPDATE member SET display_name = 'Ama M.' WHERE member_id = :id").param("id", ama).update();
+
+            assertThat(service.home(ama).displayName()).contains("Ama M.");
         }
 
         @Test
@@ -263,6 +272,7 @@ class DashboardServiceIT {
 
             assertThat(home.net()).isEqualTo(new Net.Cached(List.of(
                     new NetLine(EUR, -1_500), new NetLine(USD, 3_000), new NetLine(XAF, 10_000))));
+            assertThat(home.displayName()).as("no name: it is read from the database").isEmpty();
             assertThat(home.queue()).isEmpty();
             assertThat(home.loans()).isEmpty();
         }
@@ -274,6 +284,7 @@ class DashboardServiceIT {
             Home home = offline.home(ama);
 
             assertThat(home.net()).isEqualTo(new Net.Unavailable());
+            assertThat(home.displayName()).isEmpty();
             assertThat(home.queue()).isEmpty();
             assertThat(home.loans()).isEmpty();
         }
@@ -372,8 +383,15 @@ class DashboardServiceIT {
             CurrencyGroup usd = screen.groups().get(0);
             assertThat(usd.currency()).isEqualTo(USD);
             assertThat(usd.balanceMinor()).isEqualTo(3_000);
-            assertThat(usd.records()).extracting(LedgerTransaction::id)
+            assertThat(usd.records()).extracting(r -> r.transaction().id())
                     .containsExactly(e.lent12(), e.undo12(), e.lent50(), e.borrowed20());
+            assertThat(usd.records())
+                    .extracting(PersonRecord::direction, PersonRecord::targetDirection, PersonRecord::targetDate)
+                    .containsExactly(
+                            tuple(HistoryDirection.YOU_LENT, null, null),
+                            tuple(HistoryDirection.CORRECTION, HistoryDirection.YOU_LENT, LocalDate.of(2026, 10, 1)),
+                            tuple(HistoryDirection.YOU_LENT, null, null),
+                            tuple(HistoryDirection.YOU_BORROWED, null, null));
         }
 
         @Test
@@ -388,6 +406,25 @@ class DashboardServiceIT {
                 assertThat(group.records()).hasSize(2);
             });
             assertThat(screen.cannotSettle()).isFalse();
+            assertThat(screen.groups().get(0).records()).extracting(PersonRecord::direction)
+                    .containsExactly(HistoryDirection.YOU_BORROWED, HistoryDirection.YOU_REPAID);
+            assertThat(service.person(eve, ama).groups().get(0).records()).extracting(PersonRecord::direction)
+                    .as("the same records from Eve's side")
+                    .containsExactly(HistoryDirection.YOU_LENT, HistoryDirection.YOU_WERE_REPAID);
+        }
+
+        @Test
+        void anUndoneRepaymentNamesTheRepaymentItUndoes() {                       // the correction's sentence
+            UUID borrowed = on(2, 10, ledger.approvedLoan(eve, ama, 2_500, USD));
+            UUID repaid = on(15, 10, ledger.approve(ledger.repayment(borrowed)));
+            on(16, 10, ledger.approve(ledger.correction(repaid)));
+
+            assertThat(service.person(ama, eve).groups().get(0).records())
+                    .extracting(PersonRecord::direction, PersonRecord::targetDirection, PersonRecord::targetDate)
+                    .containsExactly(
+                            tuple(HistoryDirection.YOU_BORROWED, null, null),
+                            tuple(HistoryDirection.YOU_REPAID, null, null),
+                            tuple(HistoryDirection.CORRECTION, HistoryDirection.YOU_REPAID, LocalDate.of(2026, 10, 15)));
         }
 
         @Test
@@ -428,12 +465,12 @@ class DashboardServiceIT {
 
             assertThat(screen.groups()).extracting(CurrencyGroup::currency, CurrencyGroup::balanceMinor)
                     .containsExactly(tuple(USD, 3_000L), tuple(XAF, 0L));
-            assertThat(screen.groups().get(0).records()).extracting(LedgerTransaction::id)
+            assertThat(screen.groups().get(0).records()).extracting(r -> r.transaction().id())
                     .containsExactly(usdLent, usdBorrowed);
-            assertThat(screen.groups().get(1).records()).extracting(LedgerTransaction::id)
+            assertThat(screen.groups().get(1).records()).extracting(r -> r.transaction().id())
                     .containsExactly(xafBorrowed, xafUndone);
             for (CurrencyGroup group : screen.groups()) {
-                long sum = group.records().stream()
+                long sum = group.records().stream().map(PersonRecord::transaction)
                         .mapToLong(t -> t.creditor().equals(ama) ? t.amountMinor() : -t.amountMinor()).sum();
                 assertThat(sum).as(group.currency().getCurrencyCode()).isEqualTo(group.balanceMinor());
             }

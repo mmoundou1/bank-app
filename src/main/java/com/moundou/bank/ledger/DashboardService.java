@@ -26,12 +26,22 @@ public class DashboardService {
         record Unavailable() implements Net {}
     }
 
-    public record Home(Net net, Optional<DualConfirmationService.TransactionQueue> queue, Optional<List<HomeLoan>> loans) {}
+    public record Home(Net net, Optional<String> displayName,                    // CHANGED: ADDED displayName (decided 2026-12-03)
+                       Optional<DualConfirmationService.TransactionQueue> queue, Optional<List<HomeLoan>> loans) {}
     public record HomeLoan(ActiveLoan loan, LoanAction action) {}
     public record PersonLine(UUID otherId, String otherName, boolean otherActive, Currency currency, long balanceMinor) {}
     public record PersonScreen(UUID otherId, String otherName, boolean otherActive,
                                                                     boolean cannotSettle, List<CurrencyGroup> groups) {}
-    public record CurrencyGroup(Currency currency, long balanceMinor, List<LedgerTransaction> records) {}
+    public record CurrencyGroup(Currency currency, long balanceMinor, List<PersonRecord> records) {}   // CHANGED: was List<LedgerTransaction>
+
+    /**
+     * ADDED: one record on the person screen with the sentence it reads as for the viewer
+     * (the same HistoryDirection the history uses), so the template only words it (I18N-1).
+     * A correction also carries the sentence and date of the record it undoes; both are
+     * null on any other record.
+     */
+    public record PersonRecord(LedgerTransaction transaction, HistoryDirection direction,
+                               HistoryDirection targetDirection, java.time.LocalDate targetDate) {}
 
 
     public DashboardService(BalanceQueries queries, DualConfirmationService dualConfirmationService,
@@ -52,6 +62,7 @@ public class DashboardService {
 
             return snapshot.execute(status -> {
 
+                Optional<String> displayName = members.findById(viewer).map(Member::displayName);   // ADDED
                 DualConfirmationService.TransactionQueue queue = dualConfirmationService.queue(viewer);
                 List<NetLine> lines = queries.netPositions(viewer);
                 List<ActiveLoan> loans = queries.activeLoans(viewer);
@@ -64,7 +75,7 @@ public class DashboardService {
 
                 cache.store(viewer, lines);
 
-                return new Home(new Net.Live(lines), Optional.of(queue), Optional.of(homeLoans));
+                return new Home(new Net.Live(lines), displayName, Optional.of(queue), Optional.of(homeLoans));
             });
 
         } catch (DataAccessException | TransactionException e) {
@@ -73,7 +84,7 @@ public class DashboardService {
                     .<Net>map(Net.Cached::new)
                     .orElseGet(Net.Unavailable::new);
 
-            return new Home(status, Optional.empty(), Optional.empty());
+            return new Home(status, Optional.empty(), Optional.empty(), Optional.empty());   // CHANGED: ADDED the empty displayName
 
         }
 
@@ -135,6 +146,20 @@ public class DashboardService {
             Currency currency = entry.getKey();
             List<LedgerTransaction> records = List.copyOf(entry.getValue());
 
+            // ADDED: each record's sentence for the viewer; a correction also gets the
+            // sentence and date of its target, which is in the same group (INT-8)
+            Map<UUID, LedgerTransaction> byId = new HashMap<>();
+            for (LedgerTransaction tx : records) {
+                byId.put(tx.id(), tx);
+            }
+            List<PersonRecord> personRecords = new ArrayList<>();
+            for (LedgerTransaction tx : records) {
+                LedgerTransaction target = tx.correctsTransactionId() == null ? null : byId.get(tx.correctsTransactionId());
+                personRecords.add(new PersonRecord(tx, HistoryDirection.of(tx, viewer),
+                        target == null ? null : HistoryDirection.of(target, viewer),
+                        target == null ? null : target.transactionDate()));
+            }
+
             long signedBalanceMinor = 0L;
             for (LedgerTransaction tx : records) {
                 if (tx.creditor().equals(viewer)) {
@@ -144,7 +169,7 @@ public class DashboardService {
                 }
             }
 
-            groups.add(new CurrencyGroup(currency, signedBalanceMinor, records));
+            groups.add(new CurrencyGroup(currency, signedBalanceMinor, personRecords));   // CHANGED: was records
         }
 
         return List.copyOf(groups);
