@@ -26,6 +26,8 @@ public class DashboardController {
 
         DashboardService.Home home = dashboard.home(member.memberId());
 
+        model.addAttribute("displayName", home.displayName().orElse(null));   // ADDED: null when offline, so home.html leaves the line out
+
         switch (home.net()) {
             case DashboardService.Net.Live live -> {
                 model.addAttribute("offline", false);
