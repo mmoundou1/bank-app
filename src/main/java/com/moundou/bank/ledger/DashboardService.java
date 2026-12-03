@@ -41,8 +41,6 @@ public class DashboardService {
         this.dualConfirmationService = dualConfirmationService;
         this.members = members;
         this.cache = cache;
-        // ADDED: one read-only REPEATABLE READ snapshot per screen (8.5). Opened in code,
-        // not with @Transactional, so that home's try can catch a database that is down.
         this.snapshot = new TransactionTemplate(transactionManager);
         this.snapshot.setReadOnly(true);
         this.snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
@@ -50,9 +48,9 @@ public class DashboardService {
 
     public Home home(UUID viewer) {
 
-        try {                                                                        // CHANGED: the try covers every read
+        try {
 
-            return snapshot.execute(status -> {                                      // ADDED: every read in one snapshot
+            return snapshot.execute(status -> {
 
                 DualConfirmationService.TransactionQueue queue = dualConfirmationService.queue(viewer);
                 List<NetLine> lines = queries.netPositions(viewer);
@@ -75,7 +73,7 @@ public class DashboardService {
                     .<Net>map(Net.Cached::new)
                     .orElseGet(Net.Unavailable::new);
 
-            return new Home(status, Optional.empty(), Optional.empty());             // CHANGED: was Optional.of(queue), Optional.of(homeLoans)
+            return new Home(status, Optional.empty(), Optional.empty());
 
         }
 
@@ -100,13 +98,13 @@ public class DashboardService {
 
     public PersonScreen person(UUID viewer, UUID otherId) {
 
-        return snapshot.execute(status -> {                                          // ADDED: one snapshot
+        return snapshot.execute(status -> {
 
             Member actorViewer = members.findById(viewer)
                     .filter(Member::active)
                     .orElseThrow(() -> new NotPermittedException(viewer, "Member is inactive"));
 
-            if(!queries.sharesApprovedRecord(actorViewer.id(), otherId))             // CHANGED: moved before anything about otherId is read
+            if(!queries.sharesApprovedRecord(actorViewer.id(), otherId))
                 throw new NotPermittedException(viewer, " has no record with " + otherId);
 
             Member actorOtherId = members.findById(otherId).orElseThrow();
@@ -115,20 +113,18 @@ public class DashboardService {
             List<LedgerTransaction> sortedWithCorrectionsTransactions = ViewerSide.placeCorrections(transactions);
             List<CurrencyGroup> groups = buildCurrencyGroups(viewer, sortedWithCorrectionsTransactions);
 
-            boolean somethingLeftToSettle = groups.stream()                          // ADDED
+            boolean somethingLeftToSettle = groups.stream()
                     .anyMatch(group -> group.balanceMinor() != 0);
-            boolean cannotSettle = !actorOtherId.active() && somethingLeftToSettle;  // ADDED
+            boolean cannotSettle = !actorOtherId.active() && somethingLeftToSettle;
 
             return new PersonScreen(otherId, actorOtherId.displayName(), actorOtherId.active(),
-                    cannotSettle, groups);                                           // CHANGED: was true
+                    cannotSettle, groups);
         });
 
     }
 
     private List<CurrencyGroup> buildCurrencyGroups(UUID viewer, List<LedgerTransaction> transactions) {
 
-        // CHANGED: a group for each currency the records have, in the order the query gives
-        // them (by currency code), rather than for a fixed list of currencies
         Map<Currency, List<LedgerTransaction>> byCurrency = new LinkedHashMap<>();
         for (LedgerTransaction tx : transactions) {
             byCurrency.computeIfAbsent(tx.currency(), currency -> new ArrayList<>()).add(tx);

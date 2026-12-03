@@ -7,7 +7,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-@Component                                  // ADDED: Spring makes the one cache DashboardService needs
+@Component
 public class NetPositionCache {
 
     private final ConcurrentHashMap<UUID, List<NetLine>> cache = new ConcurrentHashMap<>();
