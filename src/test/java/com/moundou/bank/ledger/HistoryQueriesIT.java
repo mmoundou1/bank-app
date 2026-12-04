@@ -144,6 +144,65 @@ class HistoryQueriesIT {
     }
 
     /** A pending USD loan dated {@code date}: {@code lender} is creditor. */
+    // ---- historyBetween: History with one person (Dashboard, ?with={id}) -----------------
+
+    @Test
+    void withOnePersonOnlyTheirRecordsInEveryStatusNewestFirst() {          // HQ1
+        UUID oldest = loanOn(LocalDate.of(2026, 9, 1), ama, ben);
+        loanOn(LocalDate.of(2026, 9, 10), ama, cleo);                       // with someone else
+        UUID middle = ledger.decline(loanOn(LocalDate.of(2026, 9, 15), ben, ama));
+        loanOn(LocalDate.of(2026, 9, 20), dede, ama);                       // with someone else
+        UUID newest = loanOn(LocalDate.of(2026, 10, 1), ama, ben);          // pending
+
+        assertThat(repository.historyBetween(ama, ben))
+                .extracting(LedgerTransaction::id).containsExactly(newest, middle, oldest);
+    }
+
+    @Test
+    void withOnePersonEveryKindInBothDirections() {                        // HQ2
+        UUID lent = ledger.approvedLoan(ama, ben, 2000, USD);
+        UUID borrowed = ledger.approvedLoan(ben, ama, 500, USD);
+        UUID repaid = ledger.approve(ledger.repayment(borrowed));
+        UUID undone = ledger.correction(repaid);
+
+        assertThat(repository.historyBetween(ama, ben)).extracting(LedgerTransaction::id)
+                .containsExactlyInAnyOrder(lent, borrowed, repaid, undone);
+        assertThat(repository.historyBetween(ben, ama)).extracting(LedgerTransaction::id)
+                .as("the same records, asked from Ben's side")
+                .containsExactlyInAnyOrder(lent, borrowed, repaid, undone);
+    }
+
+    @Test
+    void withOnePersonNeverTwoOtherMembersRecords() {                      // HQ3, SEC-2
+        UUID withBen = ledger.approvedLoan(ama, ben, 100, USD);
+        ledger.approvedLoan(ben, cleo, 200, USD);
+        ledger.approvedLoan(cleo, ben, 300, USD);
+
+        assertThat(repository.historyBetween(ama, ben)).extracting(LedgerTransaction::id).containsExactly(withBen);
+        assertThat(repository.historyBetween(ama, cleo)).isEmpty();
+    }
+
+    @Test
+    void withOneselfThereIsNothing() {                                     // HQ4, Ledger.Entry-3
+        ledger.approvedLoan(ama, ben, 100, USD);
+
+        assertThat(repository.historyBetween(ama, ama)).isEmpty();
+    }
+
+    @Test
+    void withOnePersonIsHistoryForNarrowedNotReordered() {                 // the same order as historyFor
+        UUID a = loanOn(LocalDate.of(2026, 9, 1), ama, ben);
+        UUID b = loanOn(LocalDate.of(2026, 9, 1), ben, ama);
+        UUID c = loanOn(LocalDate.of(2026, 9, 1), ama, ben);
+        loanOn(LocalDate.of(2026, 9, 1), ama, cleo);
+
+        List<UUID> narrowed = repository.historyFor(ama).stream()
+                .filter(t -> t.creditor().equals(ben) || t.debtor().equals(ben))
+                .map(LedgerTransaction::id).toList();
+        assertThat(repository.historyBetween(ama, ben)).extracting(LedgerTransaction::id)
+                .containsExactlyElementsOf(narrowed).containsExactlyInAnyOrder(a, b, c);
+    }
+
     private UUID loanOn(LocalDate date, UUID lender, UUID borrower) {
         return ledger.insert(new NewTransaction(UUID.randomUUID(), TransactionKind.LOAN, lender, borrower,
                 1000, USD, date, null, lender, null, null, false, UUID.randomUUID()));
