@@ -1,5 +1,6 @@
 package com.moundou.bank.web;
 
+import com.moundou.bank.NotPermittedException;
 import com.moundou.bank.i18n.Formats;
 import com.moundou.bank.identity.GoogleSignIn;
 import com.moundou.bank.identity.ProfileRules;
@@ -24,6 +25,8 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oidcLogin;
@@ -81,5 +84,52 @@ class HistoryWebTests {
     void everyPageLinksToTheHistory() throws Exception {
         mvc.perform(get("/history").with(oidcLogin().oidcUser(BEN)))
                 .andExpect(content().string(containsString("href=\"/history\"")));
+    }
+
+    // ---- History with one person: ?with={id} (Dashboard, decided 2026-12-03) ----------------
+
+    static final UUID AMA = UUID.randomUUID();
+
+    @Test
+    void withAnIdItIsTheSignedInMembersHistoryWithThatPerson() throws Exception {   // HW1
+        when(history.historyWith(BEN.memberId(), AMA)).thenReturn(new HistoryService.HistoryWith("Ama", entries));
+
+        mvc.perform(get("/history").param("with", AMA.toString()).with(oidcLogin().oidcUser(BEN)))
+                .andExpect(status().isOk())
+                .andExpect(view().name("history"))
+                .andExpect(model().attribute("entries", entries))
+                .andExpect(model().attribute("withName", "Ama"))
+                .andExpect(model().attribute("timeZone", DOUALA))
+                .andExpect(content().string(containsString("Your history with Ama")))
+                .andExpect(content().string(containsString("Show all history")));
+        verify(history).historyWith(BEN.memberId(), AMA);
+        verify(history, never()).historyFor(any());
+    }
+
+    @Test
+    void withoutAnIdItIsTheWholeHistoryAsBefore() throws Exception {             // HW2
+        mvc.perform(get("/history").with(oidcLogin().oidcUser(BEN)))
+                .andExpect(model().attributeDoesNotExist("withName"));
+        verify(history, never()).historyWith(any(), any());
+    }
+
+    @Test
+    void someoneTheMemberHasNoRecordWithIsForbidden() throws Exception {         // HW3, SEC-2
+        when(history.historyWith(BEN.memberId(), AMA)).thenThrow(new NotPermittedException(BEN.memberId(), "with"));
+
+        mvc.perform(get("/history").param("with", AMA.toString()).with(oidcLogin().oidcUser(BEN)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void somethingThatIsNotAnIdIsABadRequest() throws Exception {                // HW4
+        mvc.perform(get("/history").param("with", "not-an-id").with(oidcLogin().oidcUser(BEN)))
+                .andExpect(status().isBadRequest());
+        verify(history, never()).historyWith(any(), any());
+    }
+
+    @Test
+    void nobodySignedInIsSentToSignInWithAnIdToo() throws Exception {            // HW5, Auth.Login-2
+        mvc.perform(get("/history").param("with", AMA.toString())).andExpect(redirectedUrlPattern("**/login"));
     }
 }
