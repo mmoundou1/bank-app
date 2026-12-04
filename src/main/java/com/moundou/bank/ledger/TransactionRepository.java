@@ -55,7 +55,7 @@ import java.util.UUID;
 @Repository
 public class TransactionRepository {
 
-    private static final String COLUMNS = """
+    static final String COLUMNS = """
             transaction_id, kind, creditor_id, debtor_id, amount_minor, currency,
             transaction_date, note, status, decline_reason, initiated_by, created_at,
             decided_at, settles_transaction_id, corrects_transaction_id,
@@ -344,21 +344,43 @@ public class TransactionRepository {
      */
     public List<LedgerTransaction> outstandingLoansOwedBy(UUID borrowerId) {
         return jdbc.sql("SELECT " + COLUMNS + " FROM transaction l"
-                        + " WHERE l.kind = 'loan' AND l.status = 'approved' AND l.debtor_id = :me"
-                        + "   AND NOT EXISTS (SELECT 1 FROM transaction c"
-                        + "                    WHERE c.corrects_transaction_id = l.transaction_id"
-                        + "                      AND c.status = 'approved')"
-                        + "   AND NOT EXISTS (SELECT 1 FROM transaction r"
-                        + "                    WHERE r.settles_transaction_id = l.transaction_id"
-                        + "                      AND r.kind = 'repayment'"
-                        + "                      AND (r.status = 'pending'"
-                        + "                           OR (r.status = 'approved'"
-                        + "                               AND NOT EXISTS (SELECT 1 FROM transaction rc"
-                        + "                                                WHERE rc.corrects_transaction_id = r.transaction_id"
-                        + "                                                  AND rc.status = 'approved'))))"
+                        + " WHERE " + isOutstandingLoan("l") + " AND l.debtor_id = :me"
+                        + "   AND NOT " + hasRepaymentWaiting("l")
                         + " ORDER BY l.transaction_date, l.created_at, l.transaction_id")
                 .param("me", borrowerId)
                 .query(TransactionRepository::mapRow).list();
+    }
+
+    /**
+     * SQL condition: the row aliased {@code loan} is an Outstanding loan (Data model &
+     * ledger rules, the loan lifecycle): an approved loan, not reversed by an approved
+     * correction, and not settled by an approved repayment that has no approved
+     * correction of its own. A pending repayment or correction changes nothing yet.
+     *
+     * The one place this is written in SQL, shared by the repayment form
+     * ({@link #outstandingLoansOwedBy}) and Home's active loans
+     * ({@code BalanceQueries.activeLoans}), so the two can't drift (Dashboard 8.2).
+     */
+    static String isOutstandingLoan(String loan) {
+        return """
+                (%1$s.kind = 'loan' AND %1$s.status = 'approved'
+                 AND NOT EXISTS (SELECT 1 FROM transaction oc
+                                  WHERE oc.corrects_transaction_id = %1$s.transaction_id
+                                    AND oc.status = 'approved')
+                 AND NOT EXISTS (SELECT 1 FROM transaction ors
+                                  WHERE ors.settles_transaction_id = %1$s.transaction_id
+                                    AND ors.kind = 'repayment' AND ors.status = 'approved'
+                                    AND NOT EXISTS (SELECT 1 FROM transaction orc
+                                                     WHERE orc.corrects_transaction_id = ors.transaction_id
+                                                       AND orc.status = 'approved')))""".formatted(loan);
+    }
+
+    /** SQL condition: a repayment of the loan aliased {@code loan} is waiting for a decision. */
+    static String hasRepaymentWaiting(String loan) {
+        return """
+                EXISTS (SELECT 1 FROM transaction wr
+                         WHERE wr.settles_transaction_id = %1$s.transaction_id
+                           AND wr.kind = 'repayment' AND wr.status = 'pending')""".formatted(loan);
     }
 
     // ---- MB-14: the history screen ------------------------------------------------------
@@ -383,6 +405,21 @@ public class TransactionRepository {
                         + " WHERE creditor_id = :me OR debtor_id = :me"
                         + " ORDER BY transaction_date DESC, created_at DESC, transaction_id DESC")
                 .param("me", memberId)
+                .query(TransactionRepository::mapRow).list();
+    }
+
+    /**
+     * {@link #historyFor} narrowed to one other member: every transaction, in every
+     * status, between {@code memberId} and {@code otherId}, in the same order. History's
+     * {@code ?with={id}} (Dashboard, decided 2026-12-03). Empty for the member's own id.
+     */
+    public List<LedgerTransaction> historyBetween(UUID memberId, UUID otherId) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM transaction"
+                        + " WHERE (creditor_id = :me AND debtor_id = :other)"
+                        + "    OR (creditor_id = :other AND debtor_id = :me)"
+                        + " ORDER BY transaction_date DESC, created_at DESC, transaction_id DESC")
+                .param("me", memberId)
+                .param("other", otherId)
                 .query(TransactionRepository::mapRow).list();
     }
 
@@ -444,7 +481,7 @@ public class TransactionRepository {
                 .single();
     }
 
-    private static LedgerTransaction mapRow(ResultSet rs, int rowNum) throws SQLException {
+    static LedgerTransaction mapRow(ResultSet rs, int rowNum) throws SQLException {
         return new LedgerTransaction(
                 rs.getObject("transaction_id", UUID.class),
                 TransactionKind.fromDb(rs.getString("kind")),

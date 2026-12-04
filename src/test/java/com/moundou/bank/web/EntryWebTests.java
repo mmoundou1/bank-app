@@ -46,9 +46,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.flash;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrlPattern;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.view;
 
 /**
  * Fast suite, no database. The entry screen of MB-11: who reaches it, that it always acts
@@ -151,6 +153,21 @@ class EntryWebTests {
 
         verify(entries).submit(eq(AMA.memberId()), any(), any());
         verify(entries, never()).submit(eq(BEN), any(), any());
+    }
+
+    @Test
+    void aSubmissionWhileTheDatabaseIsDownIsRefusedAndSaysNothingWasSaved() throws Exception {   // T-Net-5b, AVL-3
+        // OfflineHandler: the same offline page as the Dashboard's (D3), here after a form,
+        // so it also says the write was refused rather than kept for later.
+        when(entries.submit(any(), any(), any()))
+                .thenThrow(new org.springframework.jdbc.CannotGetJdbcConnectionException("db.internal:5432 refused"));
+
+        mvc.perform(submit())
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(view().name("offline"))
+                .andExpect(model().attribute("nothingSaved", true))
+                .andExpect(content().string(org.hamcrest.Matchers.containsString("Nothing was saved.")))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("db.internal"))));
     }
 
     @Test

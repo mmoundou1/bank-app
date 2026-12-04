@@ -1,13 +1,78 @@
 <!DOCTYPE html>
 <html xmlns:th="http://www.thymeleaf.org" lang="en" th:lang="${#locale.language}">
+<!--/* Home (MB-15; Dashboard feature page 30572588, sections 6 and 7). In order: the net
+  position, the approval queue, the active loans (UI-3, decided 2026-11-22).
+
+  Model (DashboardController, from DashboardService.home):
+    displayName  String          the viewer's name, read in the same snapshot; null when offline
+    offline      boolean         true when the database could not be reached (7.6)
+    netLines     List<NetLine>   the net lines, live or cached; null when nothing is cached (D2)
+    toDecide     List<LedgerTransaction>  \
+    waiting      List<LedgerTransaction>   > the queue, as queue.html describes; null when offline
+    names        Map<UUID, String>        /
+    loans        List<HomeLoan>  the active loans, each with its LoanAction; null when offline
+
+  Net (7.5): no lines -> the all-square sentence (N1), also when the cached lines are
+  empty (D1b); otherwise one line per currency, already in currency-code order, the
+  direction in the words (USE-3), a zero line muted (N5). Offline adds the indicator
+  (UI-5); with nothing cached it shows the indicator alone (D2), never "all square".
+  Loans (7.2): what the service decided in place of Repay (L4 to L7), worded here.
+  Every section stays on screen: empty or unavailable, it says so, muted.
+*/-->
 <head th:replace="~{layout :: head('app.name')}"><title>Moundou's Bank</title></head>
 <body>
 <nav th:replace="~{layout :: nav}"></nav>
 <main>
   <h1 th:text="#{app.name}">Moundou's Bank</h1>
-  <p th:text="#{home.signedInAs(${displayName})}">Signed in as Ama</p>
+  <p th:if="${displayName != null}" th:text="#{home.signedInAs(${displayName})}">Signed in as Ama</p>
   <div th:replace="~{layout :: flash}"></div>
+
+  <section th:if="${offline != null}" id="net">
+    <h2 th:text="#{home.net.heading}">Where you stand</h2>
+    <p th:if="${offline}" class="offline" role="status" th:text="#{dashboard.offline}">Offline — showing last known state</p>
+    <p th:if="${netLines != null and netLines.isEmpty()}" class="net-line"
+       th:text="#{home.net.allSquare}">You're all square: nothing approved yet.</p>
+    <ul th:if="${netLines != null and !netLines.isEmpty()}" class="rows">
+      <li th:each="line : ${netLines}" class="net-line" th:classappend="${line.netMinor() == 0} ? 'muted'"
+          th:with="amount=${@formats.amount(line.netMinor() < 0 ? -line.netMinor() : line.netMinor(), line.currency())}">
+        <strong th:if="${line.netMinor() > 0}" th:text="#{home.net.owed(${amount})}">You're owed $30.00</strong>
+        <strong th:if="${line.netMinor() < 0}" th:text="#{home.net.owe(${amount})}">You owe €15.00</strong>
+        <span th:if="${line.netMinor() == 0}" th:text="#{home.net.even(${'' + line.currency()})}">You're even in USD</span>
+      </li>
+    </ul>
+    <p><a th:href="@{/people}" th:text="#{home.people}">See balances by person</a></p>
+  </section>
+
   <section th:replace="~{queue :: queue}"></section>
+  <section th:if="${offline}" id="queue-unavailable">
+    <h2 th:text="#{queue.toDecide.heading}">Waiting for your approval</h2>
+    <p class="muted" th:text="#{home.unavailable}">Can't be loaded right now</p>
+    <h2 th:text="#{queue.waiting.heading}">Sent by you, waiting</h2>
+    <p class="muted" th:text="#{home.unavailable}">Can't be loaded right now</p>
+  </section>
+
+  <section th:if="${offline != null}" id="loans">
+    <h2 th:text="#{home.loans.heading}">Active loans</h2>
+    <p th:if="${offline}" class="muted" th:text="#{home.unavailable}">Can't be loaded right now</p>
+    <p th:if="${loans != null and loans.isEmpty()}" class="muted" th:text="#{home.loans.none}">No active loans.</p>
+    <ul th:if="${loans != null and !loans.isEmpty()}" class="rows">
+      <li th:each="l : ${loans}"
+          th:with="loan=${l.loan()}, amount=${@formats.amount(l.loan().amountMinor(), l.loan().currency())}">
+        <span>
+          <strong th:text="${loan.viewerIsLender()}
+                      ? #{history.direction.YOU_LENT(${loan.otherName()}, ${amount})}
+                      : #{history.direction.YOU_BORROWED(${loan.otherName()}, ${amount})}">You lent Ben $50.00</strong><br>
+          <span class="hint" th:text="${@formats.date(loan.transactionDate())}">Oct 3, 2026</span>
+        </span>
+        <a th:if="${'' + l.action() == 'REPAY'}" th:href="@{/repayments/new(loan=${loan.transactionId()})}"
+           th:text="#{home.loans.repay}">Repay</a>
+        <span th:if="${'' + l.action() == 'REPAYMENT_WAITING'}" class="muted"
+              th:text="#{home.loans.repaymentWaiting(${loan.otherName()})}">Repayment waiting for Ben</span>
+        <span th:if="${'' + l.action() == 'LENDER_DEACTIVATED'}" class="muted"
+              th:text="#{home.loans.lenderDeactivated(${loan.otherName()})}">Frank's account is deactivated, so this loan can't be repaid in the app.</span>
+      </li>
+    </ul>
+  </section>
 </main>
 </body>
 </html>

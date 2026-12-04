@@ -20,6 +20,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class HistoryService {
 
+    public record HistoryWith(String otherName, List<HistoryEntry> entries) {}
+
     private final TransactionRepository transactions;
     private final MemberDirectory members;
 
@@ -29,12 +31,37 @@ public class HistoryService {
     }
 
     public List<HistoryEntry> historyFor(UUID viewerId) {
+        Member viewer = activeViewer(viewerId);
+        return toEntries(viewer, transactions.historyFor(viewer.id()));
+    }
 
-        Member viewer = members.findById(viewerId)
+    public HistoryWith historyWith(UUID viewerId, UUID otherId) {
+        Member viewer = activeViewer(viewerId);
+
+        List<LedgerTransaction> rows =
+                transactions.historyBetween(viewer.id(), otherId);
+
+        if (rows.isEmpty())
+            throw new NotPermittedException(viewerId, "view history with " + otherId);
+
+        Member other = members.findById(otherId)
+                .orElseThrow(() -> new NotPermittedException(
+                        viewerId, "view history with " + otherId));
+
+        return new HistoryWith(other.displayName(), toEntries(viewer, rows));
+    }
+
+    private Member activeViewer(UUID viewerId) {
+        return members.findById(viewerId)
                 .filter(Member::active)
-                .orElseThrow(() -> new NotPermittedException(viewerId, "Member is inactive"));
+                .orElseThrow(() -> new NotPermittedException(
+                        viewerId, "Member is inactive"));
+    }
 
-        List<LedgerTransaction> rows = transactions.historyFor(viewer.id());
+    private List<HistoryEntry> toEntries(
+            Member viewer,
+            List<LedgerTransaction> rows) {
+
         Map<UUID, Boolean> activeByMember = new HashMap<>();
         activeByMember.put(viewer.id(), viewer.active());
 
@@ -46,19 +73,26 @@ public class HistoryService {
                                 .orElse(false));
             }
         }
+
         Map<UUID, String> names = members.displayNames();
-        List<HistoryEntry> history = new ArrayList<>();
         Map<UUID, LedgerTransaction> rowsById = rows.stream()
                 .collect(Collectors.toMap(
                         LedgerTransaction::id,
                         Function.identity()));
 
-        for (LedgerTransaction row : rows)
+        List<HistoryEntry> history = new ArrayList<>();
+
+        for (LedgerTransaction row : rows) {
             history.add(toEntry(
-                    row, viewer.id(), rows, rowsById, names, activeByMember));
+                    row,
+                    viewer.id(),
+                    rows,
+                    rowsById,
+                    names,
+                    activeByMember));
+        }
 
         return history;
-
     }
 
     private static HistoryEntry toEntry(
