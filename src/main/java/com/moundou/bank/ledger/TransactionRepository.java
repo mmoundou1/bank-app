@@ -409,6 +409,21 @@ public class TransactionRepository {
     }
 
     /**
+     * {@link #historyFor} narrowed to one other member: every transaction, in every
+     * status, between {@code memberId} and {@code otherId}, in the same order. History's
+     * {@code ?with={id}} (Dashboard, decided 2026-12-03). Empty for the member's own id.
+     */
+    public List<LedgerTransaction> historyBetween(UUID memberId, UUID otherId) {
+        return jdbc.sql("SELECT " + COLUMNS + " FROM transaction"
+                        + " WHERE (creditor_id = :me AND debtor_id = :other)"
+                        + "    OR (creditor_id = :other AND debtor_id = :me)"
+                        + " ORDER BY transaction_date DESC, created_at DESC, transaction_id DESC")
+                .param("me", memberId)
+                .param("other", otherId)
+                .query(TransactionRepository::mapRow).list();
+    }
+
+    /**
      * The rows that decide whether {@code targetId} can be undone (UndoRules): its
      * corrections, its repayments (only a loan has any), and the corrections of those
      * repayments. Any status, so the caller sees pending and declined rows too.

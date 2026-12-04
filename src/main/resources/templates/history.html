@@ -7,6 +7,8 @@
   Model:
     entries   List<HistoryEntry>  HistoryService.historyFor(me), already newest first
     timeZone  ZoneId              the viewer's zone, for decision timestamps (CR-2)
+    withName  String              with ?with={id}: the other person's name, and entries are
+                                  HistoryService.historyWith(me, id); absent otherwise
   Flash, after undoing: messageKey + messageArgs, or errorKey (layout :: flash).
 
   Each card is one sentence from the viewer's side, picked by the service as a
@@ -22,7 +24,11 @@
 <nav th:replace="~{layout :: nav}"></nav>
 <main>
   <div th:replace="~{layout :: flash}"></div>
-  <h1 th:text="#{history.title}">Your history</h1>
+  <h1 th:if="${withName == null}" th:text="#{history.title}">Your history</h1>
+  <th:block th:if="${withName != null}">
+    <h1 th:text="#{history.titleWith(${withName})}">Your history with Ben</h1>
+    <p><a th:href="@{/history}" th:text="#{history.showAll}">Show all history</a></p>
+  </th:block>
 
   <p th:if="${entries.isEmpty()}" class="muted" th:text="#{history.none}">No transactions yet.</p>
 
