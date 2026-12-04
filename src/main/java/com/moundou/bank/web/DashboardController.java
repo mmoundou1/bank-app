@@ -1,9 +1,7 @@
 package com.moundou.bank.web;
 
-import com.moundou.bank.identity.MemberAdministration;
 import com.moundou.bank.identity.SignedInMember;
 import com.moundou.bank.ledger.DashboardService;
-import com.moundou.bank.ledger.DualConfirmationService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -26,7 +24,7 @@ public class DashboardController {
 
         DashboardService.Home home = dashboard.home(member.memberId());
 
-        model.addAttribute("displayName", home.displayName().orElse(null));   // ADDED: null when offline, so home.html leaves the line out
+        model.addAttribute("displayName", home.displayName().orElse(null));
 
         switch (home.net()) {
             case DashboardService.Net.Live live -> {
@@ -62,7 +60,7 @@ public class DashboardController {
     }
 
     @GetMapping("/people/{id}")
-    String people(@PathVariable("id") UUID id, @AuthenticationPrincipal SignedInMember member, Model model) {
+    String person(@PathVariable("id") UUID id, @AuthenticationPrincipal SignedInMember member, Model model) {
         model.addAttribute("screen", dashboard.person(member.memberId(), id));
         return "person";
     }

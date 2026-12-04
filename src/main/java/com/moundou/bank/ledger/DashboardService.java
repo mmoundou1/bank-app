@@ -146,8 +146,6 @@ public class DashboardService {
             Currency currency = entry.getKey();
             List<LedgerTransaction> records = List.copyOf(entry.getValue());
 
-            // ADDED: each record's sentence for the viewer; a correction also gets the
-            // sentence and date of its target, which is in the same group (INT-8)
             Map<UUID, LedgerTransaction> byId = new HashMap<>();
             for (LedgerTransaction tx : records) {
                 byId.put(tx.id(), tx);
