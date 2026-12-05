@@ -10,8 +10,6 @@ import java.util.List;
 
 public class OutboxWorker {
 
-    public record OutboxChanged() {}
-
     private static final Logger log = LoggerFactory.getLogger(OutboxWorker.class);
     private final NotificationRepository notifications;
     private final TransactionRepository transactions;
