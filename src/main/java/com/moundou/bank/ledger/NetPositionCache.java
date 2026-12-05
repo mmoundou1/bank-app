@@ -16,8 +16,6 @@ public class NetPositionCache {
         if (member != null && lines != null)
             cache.put(member, List.copyOf(lines));
     }
-    public Optional<List<NetLine>> lastKnown(UUID memberId) {
-        return Optional.ofNullable(cache.get(memberId));
-    }
+    public Optional<List<NetLine>> lastKnown(UUID memberId) { return Optional.ofNullable(cache.get(memberId)); }
 
 }

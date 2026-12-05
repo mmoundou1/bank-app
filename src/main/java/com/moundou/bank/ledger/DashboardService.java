@@ -62,7 +62,7 @@ public class DashboardService {
 
             return snapshot.execute(status -> {
 
-                Optional<String> displayName = members.findById(viewer).map(Member::displayName);   // ADDED
+                Optional<String> displayName = members.findById(viewer).map(Member::displayName);
                 DualConfirmationService.TransactionQueue queue = dualConfirmationService.queue(viewer);
                 List<NetLine> lines = queries.netPositions(viewer);
                 List<ActiveLoan> loans = queries.activeLoans(viewer);
