@@ -1,15 +1,17 @@
 name: Keep-alive
 
-# ADR-011 (MB-6): Render spins down a free web service after 15 minutes with no
-# inbound request, and a sleeping app sends no alerts, so their retries wait
-# (Technical Design 7). This pings /healthz every 10 minutes: a 5-minute margin,
-# because GitHub runs scheduled workflows on a best-effort basis and may start
-# them late.
+# MB-6, ADR-016 (CR-19, which supersedes ADR-011): keep the application warm and let the
+# database sleep. Render spins down a free web service after 15 minutes with no inbound
+# request, and a sleeping app sends no alerts, so their retries wait (Technical Design 7).
+# This pings /healthz every 10 minutes: a 5-minute margin, because GitHub runs scheduled
+# workflows on a best-effort basis and may start them late. /healthz never touches the
+# database, and the outbox worker queries it only when an alert may be due, so Neon can
+# sleep between alerts and stay inside its free allowance (PERF-5).
 #
 # Scheduled workflows run only from the default branch, so nothing pings until
-# this is merged. Merge it only together with the worker change that lets Neon
-# sleep (MB-6): kept awake around the clock, a worker that queries every
-# 15 seconds would use about 180 CU-hours a month, against the free plan's 100.
+# this is merged. It arrives together with the worker change (OutboxScheduler):
+# kept awake around the clock, the old worker that queried every 15 seconds would
+# have used about 180 CU-hours a month, against the free plan's 100.
 #
 # GitHub disables scheduled workflows in a public repository after 60 days with
 # no activity in it. If pings stop, re-enable this workflow in the Actions tab.
