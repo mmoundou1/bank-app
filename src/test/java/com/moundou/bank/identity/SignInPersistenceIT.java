@@ -78,11 +78,15 @@ class SignInPersistenceIT {
         assertThat(members.findBySubject("sub-ben")).hasValueSatisfying(m -> assertThat(m.active()).isFalse());
     }
 
-    /** Auth.Login-4: sessions are rows in Postgres, not memory, so a restart keeps them. */
+    /**
+     * Auth.Login-4: sessions are rows in Postgres, not memory, so a restart keeps them. The
+     * repository the app uses keeps a copy in memory too, for outages only (MB-45, ADR-017),
+     * and writes through to Postgres whenever it can.
+     */
     @SuppressWarnings({"rawtypes", "unchecked"})
     @Test
     void sessionsAreStoredInPostgresForThirtyDays() {
-        assertThat(sessions).isInstanceOf(JdbcIndexedSessionRepository.class);
+        assertThat(sessions).isInstanceOf(com.moundou.bank.web.OutageTolerantSessionRepository.class);
 
         SessionRepository repository = sessions;
         Session session = repository.createSession();
@@ -93,5 +97,25 @@ class SignInPersistenceIT {
         Session reread = repository.findById(session.getId());
         assertThat((String) reread.getAttribute("probe")).isEqualTo("kept");
         assertThat(reread.getMaxInactiveInterval()).isEqualTo(Duration.ofDays(30));   // Auth.Login-6
+    }
+
+    /**
+     * MB-45 replaces Spring Boot's own session setup (which steps aside when the app defines
+     * its own SessionRepository), so the settings Boot used to apply are checked here: the
+     * 30-day timeout and the cleanup schedule from application.yml, and the filter using the
+     * outage-tolerant repository.
+     */
+    @Autowired org.springframework.context.ApplicationContext context;
+    @Autowired JdbcIndexedSessionRepository jdbcSessions;
+
+    @Test
+    void theSettingsSpringBootUsedToApplyStillApply() {
+        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(jdbcSessions, "defaultMaxInactiveInterval"))
+                .isEqualTo(Duration.ofDays(30));
+        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(jdbcSessions, "cleanupCron"))
+                .isEqualTo(context.getEnvironment().getProperty("spring.session.jdbc.cleanup-cron", "0 * * * * *"));
+        Object filter = context.getBean("springSessionRepositoryFilter");
+        assertThat(org.springframework.test.util.ReflectionTestUtils.getField(filter, "sessionRepository"))
+                .isInstanceOf(com.moundou.bank.web.OutageTolerantSessionRepository.class);
     }
 }
