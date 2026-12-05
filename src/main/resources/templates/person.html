@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en" th:lang="${#locale.language}">
+<!--/* The balance with one person (MB-17; Dashboard feature page 30572588, Examples 3 to 5,
+  table 7.4). For each currency, the balance first, worded as on People, then every
+  approved record that adds up to it, oldest first, each correction directly under the
+  record it undoes (Dashboard.Counterparty-2).
+
+  Model (DashboardController, from DashboardService.person):
+    screen  PersonScreen  the other person, whether they are active, cannotSettle, and one
+                          CurrencyGroup per currency (balance + PersonRecords, already placed)
+
+  Each record's sentence is the HistoryDirection the service picked, worded with the
+  history's own keys; a correction quotes the sentence and date of what it undoes, as on
+  the history screen. A deactivated member's screen with something left to settle adds
+  the sentence of Example 5; at zero it does not (A6).
+*/-->
+<head th:replace="~{layout :: head('person.pageTitle')}"><title>Balance with one person</title></head>
+<body>
+<nav th:replace="~{layout :: nav}"></nav>
+<main th:with="name=${screen.otherName()}">
+  <h1 th:text="${name}">Ben</h1>
+
+  <section th:each="group : ${screen.groups()}"
+           th:with="balance=${group.balanceMinor()},
+                    amount=${@formats.amount(group.balanceMinor() < 0 ? -group.balanceMinor() : group.balanceMinor(), group.currency())}">
+    <h2 class="person-balance" th:classappend="${balance == 0} ? 'muted'">
+      <span th:if="${balance > 0}" th:text="#{people.owesYou(${name}, ${amount})}">Ben owes you $30.00</span>
+      <span th:if="${balance < 0}" th:text="#{people.youOwe(${name}, ${amount})}">You owe Ben $30.00</span>
+      <span th:if="${balance == 0}" th:text="#{people.even(${name})}">You and Ben are even</span>
+      <span th:if="${!screen.otherActive()}" class="muted" th:text="#{people.deactivated}">· deactivated</span>
+    </h2>
+    <ul class="rows">
+      <li th:each="r : ${group.records()}"
+          th:with="t=${r.transaction()}, recordAmount=${@formats.amount(r.transaction().amountMinor(), r.transaction().currency())}">
+        <span th:text="${r.targetDirection() == null}
+                  ? #{${'history.direction.' + r.direction()}(${name}, ${recordAmount})}
+                  : #{history.direction.CORRECTION(${#messages.msg('history.direction.' + r.targetDirection(), name, recordAmount)}, ${@formats.date(r.targetDate())})}">You lent Ben $12.00</span>
+        <span class="hint" th:text="${@formats.date(t.transactionDate())}">Oct 1, 2026</span>
+      </li>
+    </ul>
+  </section>
+
+  <p th:if="${screen.cannotSettle()}" th:text="#{person.cannotSettle(${name})}">Frank's account is deactivated, so this balance can't be repaid or undone in the app.</p>
+
+  <p><a th:href="@{/history(with=${screen.otherId()})}" th:text="#{person.fullHistory(${name})}">Full history with Ben</a></p>
+</main>
+</body>
+</html>

@@ -123,10 +123,15 @@ All code is under `src/main/java/com/moundou/bank/`.
 | `Amounts` | Parses typed text such as "12.50" into integer minor units (1250), with no floating point anywhere. |
 | `NewTransaction`, `LedgerTransaction` | A row about to be written, and a row read back. |
 | `TransactionKind`, `TransactionStatus`, `LoanLifecycle` | Enums that mirror the database's allowed values. `dbValue()` gives the value as stored in the database. |
-| `TransactionRepository` | All SQL on `transaction`: insert, lock, find, pair balances, and whether a loan is outstanding. Its Javadoc explains the repayment lock (INT-5). For MB-12 it also reads the two approval queues and whether a row already has an approved correction (`hasApprovedCorrection`); for MB-13 the loans a borrower can repay (`outstandingLoansOwedBy`); for MB-14 a member's whole history (`historyFor`) and the rows that decide whether a record can be undone (`relatedTo`). |
+| `TransactionRepository` | All SQL on `transaction`: insert, lock, find, pair balances, and whether a loan is outstanding. Its Javadoc explains the repayment lock (INT-5). For MB-12 it also reads the two approval queues and whether a row already has an approved correction (`hasApprovedCorrection`); for MB-13 the loans a borrower can repay (`outstandingLoansOwedBy`); for MB-14 a member's whole history (`historyFor`) and the rows that decide whether a record can be undone (`relatedTo`); for MB-15 the history with one person (`historyBetween`). `isOutstandingLoan` is the one place the Outstanding condition is written in SQL, shared by the repayment form and Home's active loans. |
 | `RepaymentService` | Records a repayment (MB-13): the loans a borrower may repay (`outstandingLoansOwedBy`), one transaction for the form (`viewTransaction`), and `submit`, which locks the loan and re-checks it with the same query that built the list. Approval is `DualConfirmationService`'s. *(You wrote this one.)* |
-| `HistoryService`, `HistoryEntry`, `HistoryDirection` | The history screen (MB-14). `historyFor(viewer)` turns the viewer's rows into cards: `HistoryDirection` is which sentence a row is for this viewer (D2: on a repayment the creditor is the borrower), and a correction carries its target's direction and date. The words are in `messages.properties`. Each card also carries its `UndoLink`: show "Undo this record", say to undo the repayment first, or nothing. *(You wrote these.)* |
+| `HistoryService`, `HistoryEntry`, `HistoryDirection` | The history screen (MB-14). `historyFor(viewer)`, and `historyWith(viewer, other)` for one person (MB-15, `HistoryWith(otherName, entries)`), turn the viewer's rows into cards with the same private method: `HistoryDirection` is which sentence a row is for this viewer (D2: on a repayment the creditor is the borrower), and a correction carries its target's direction and date. The words are in `messages.properties`. Each card also carries its `UndoLink`: show "Undo this record", say to undo the repayment first, or nothing. *(You wrote these.)* |
 | `UndoRules` | Whether a record can be undone, and if not why: not a correction, approved, not already undone, not a loan still settled by a repayment (`Ledger.History-9`, `-11`, `INT-6`). Pure code, no actor; the history and the submit call the same method, so the link and the submit cannot disagree. Specified by `UndoRulesTests`. *(You wrote this one.)* |
+| `RepaymentRules`, `LoanAction` | What an Outstanding loan offers the viewer in place of Repay (MB-44, CR-21): nothing for the lender, "lender deactivated", "repayment waiting", or Repay, in that order. Pure code, shared by Home, the repayment form and `RepaymentService.submit`. Specified by `RepaymentRulesTests`. *(You wrote this one.)* |
+| `DashboardService` | Home, People and the person screen (MB-15, MB-17): `home(viewer)`, `people(viewer)`, `person(viewer, other)`. Each screen is one read-only `REPEATABLE READ` snapshot, opened with a `TransactionTemplate` inside `home`'s `try`, so a database that is down gives Home its cached net lines (`Net.Cached`) instead of an error. Records: `Home`, `Net`, `HomeLoan`, `PersonLine`, `PersonScreen`, `CurrencyGroup`, `PersonRecord`. Design: the Dashboard feature page, section 8. *(You wrote this one.)* |
+| `BalanceQueries`, `NetLine`, `ActiveLoan`, `PairBalance` | All the Dashboard's SQL: `netPositions` (`member_net`), `activeLoans`, `pairBalances` (`pair_net`), `sharesApprovedRecord`, `approvedRecordsBetween`. Read-only. Names sort by `lower(display_name)`. |
+| `ViewerSide` | Pure code: a `pair_net` balance turned to the viewer's side (flipped when the viewer is `member_b`, never because it is negative), and each correction placed under the record it undoes. Specified by `ViewerSideTests`. *(You wrote this one.)* |
+| `NetPositionCache` | The last net lines Home showed each member, for degraded mode; in memory, empty after a restart. *(You wrote this one.)* |
 | `CompensationService` | Raises a compensating entry (MB-14): checks the member, locks the target, recognises a retried submission, asks `UndoRules`, then writes the correction, its history row and a pending alert in one transaction. *(You wrote this one.)* |
 | `LoanStanding` | What `loanStandingIfApproved` returns: is the loan reversed, and how many of its repayments still stand. The service decides from it. |
 | `AuditService` | The administrator's view of two members' dealings. It lives here because it reads ledger data. |
@@ -140,7 +145,7 @@ slow down or fail a member's click (ADR-010, Technical Design §7).
 
 | Class | What it does |
 |---|---|
-| `OutboxWriter`, `JdbcOutboxWriter` | What the services call to queue an alert: `enqueue(transaction, recipient, kind)`. |
+| `OutboxWriter`, `JdbcOutboxWriter` | What the services call to queue an alert: `enqueue(transaction, recipient, kind)`. After the transaction commits (never before, never on a rollback) it publishes `AlertQueued`, the worker's bell (MB-6). |
 | `OutboxWorker` | One visit, `runOnce()`: claim up to 20 due alerts, then for each one read its transaction, decide, compose, send, and record the outcome. Any failure for one alert is a failed try for that alert only, and is logged. *(You wrote this one.)* |
 | `AlertRules` | Send or skip: a pending alert whose item is no longer pending is skipped (CR-18). Pure code. *(You wrote this one.)* |
 | `RetryPolicy` | After a failed send: try again after 1 min, 5 min, 30 min, 2 h, then give up (five sends in all, decided in MB-18). Pure code. *(You wrote this one.)* |
@@ -148,7 +153,8 @@ slow down or fail a member's click (ADR-010, Technical Design §7).
 | `AlertEmails`, `ThymeleafAlertEmails` | Write the email for one alert from `templates/email`, at send time, in the recipient's words: the same `item.toDecide.*` / `item.sent.*` sentence the app shows them, and one link to `/pending/{id}`. |
 | `EmailGateway`, `EmailMessage` | Sending one email, behind an interface so the worker never knows the provider. *(You wrote these.)* |
 | `BrevoEmailGateway` | The real gateway: Brevo's HTTPS API (Render's free tier blocks SMTP), 10-second timeout. |
-| `OutboxSchedule` | Runs the worker every 15 seconds, only when `bank.notification.worker-enabled` is on (off in tests). |
+| `OutboxScheduler` | Runs the worker on its own thread, querying the database only when an alert may be due (MB-6, CR-19, ADR-016): once at startup, when `AlertQueued` rings, and at the next due time it knows (`NotificationRepository.nextDueAt`). Only when `bank.notification.worker-enabled` is on (off in tests). |
+| `NextVisit`, `Doorbell` | When the next visit is, decided after each visit (pure code), and the waiting until then or until the bell rings, which remembers a ring that comes mid-visit. |
 | `NotificationConfig`, `NotificationProperties` | Wiring and settings: base URL for links, Brevo key and sender, the on/off switch. |
 
 The reasoning behind the claim, the reservation and "possibly twice, never lost" is in
@@ -158,7 +164,11 @@ the Javadoc of `NotificationRepository.claimDue` and `BrevoEmailGateway`.
 
 | Class | Routes | Template |
 |---|---|---|
-| `SignInController` | `GET /login`, `GET /` | `login.html`, `home.html` |
+| `SignInController` | `GET /login` | `login.html` |
+| `DashboardController` *(MB-15, MB-17)* | `GET /` (Home), `GET /people`, `GET /people/{id}` | `home.html`, `people.html`, `person.html` |
+| `SessionConfig`, `OutageTolerantSessionRepository` *(MB-45)* | Every route: sessions in Postgres (TD D4), with an in-memory copy used only while Postgres is unreachable, so signed-in members stay signed in during an outage (ADR-017) | |
+| `OfflineErrorViews` *(MB-45)* | A database outage that fails a request outside any controller (in a filter, such as sign-in) | `offline.html`, status 503, through Spring Boot's `/error` |
+| `OfflineHandler` *(MB-15)* | Any route whose database read or write fails (`DataAccessException`, `TransactionException`) | `offline.html`, status 503; after a POST it says nothing was saved |
 | `ProfileController` | `GET`/`POST /profile` | `profile.html` |
 | `EntryController` | `GET /transactions/new`, `POST /transactions` | `transactions-new.html` |
 | `AdminController` | `/admin`, `/admin/allow-list`, `/admin/allow-list/remove`, `/admin/members/{id}/deactivate`, `/admin/audit` | `admin.html`, `audit.html` |
@@ -166,7 +176,7 @@ the Javadoc of `NotificationRepository.claimDue` and `BrevoEmailGateway`.
 
 | `DualConfirmationController` *(MB-12, done)* | `GET /pending/{id}`, `POST /pending/{id}/approve`, `POST /pending/{id}/decline`, `POST /transactions/{id}/cancel` | `pending.html`; the queue is `queue.html`, shown on `home.html` |
 | `RepaymentController` *(MB-13, done)* | `GET /repayments/new` (choose a loan), `GET /repayments/new?loan={id}` (the form, amount pre-filled), `POST /repayments` | `repayments-new.html` |
-| `HistoryController` *(MB-14)* | `GET /history` | `history.html` |
+| `HistoryController` *(MB-14)* | `GET /history`, and `GET /history?with={id}` for one person (MB-15) | `history.html` |
 | `CompensationController` *(MB-14)* | `GET /history/{id}/undo` (confirm screen), `POST /history/{id}/undo` | `undo.html`; both outcomes redirect to `/history` |
 
 `layout.html` holds the shared `<head>`, styles and navigation, and a `flash`
@@ -217,6 +227,8 @@ checked are in Confluence's [Testing guide](https://moundou.atlassian.net/wiki/s
 | MB-18, MB-19 Alerts | Done (PR #31; checked live 2026-11-12) | Everything in `notification` above, plus `templates/email/` and `MemberDirectory.emailOf`. Configured on Render with `BREVO_API_KEY` (an API key, `xkeysib-…`, restricted to transactional email) and `ALERT_SENDER_EMAIL`. Design: Technical Design §7. Tested in `AlertRulesTests`, `RetryPolicyTests`, `NotificationRepositoryIT`, `OutboxWorkerIT`, `ThymeleafAlertEmailsTests`, `BrevoEmailGatewayTests`, `OutboxScheduleTests`. |
 | MB-6 Hosting | Partly done | Render, Neon and Google are live. Email provider chosen: Brevo (MB-18). Still to do: keep-alive scheduler (until then, alert retries wait while the free instance sleeps; Technical Design §7), switching to Neon's direct endpoint |
 
+
+
 ---
 
 ## 7. MB-11: how the entry screen works, and what is left
@@ -253,7 +265,7 @@ controller or template on purpose.
 |---|---|
 | Opening balances during onboarding (Ledger.Entry-15, -16): a checkbox shown only while the window is open. The template currently sends `openingBalance=false` | `EntryController` (is the window open?), `transactions-new.html` |
 | `GET /transactions/new/split-preview`: "Ben will owe you $12.51" while typing a split (UI-7) | `EntryController`; uses `EntryValidator.splitObligation`; htmx, new for this project |
-| The initiator's pending list (acceptance criterion: the item appears there) | Home page, with the dashboard (MB-15) |
+| ~~The initiator's pending list~~ | Done with MB-15: Home's "Sent by you, waiting" |
 | USE-1: an entry in under 30 seconds on a real phone | Manual check after deploy |
 
 ---

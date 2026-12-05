@@ -27,10 +27,14 @@ public class OutboxWorker {
 
     }
 
-    public void runOnce() {
+    /** The most alerts one visit claims. */
+    static final int BATCH = 20;
+
+    /** One visit; returns how many alerts it claimed (a full BATCH means more may be due). */
+    public int runOnce() {
 
         List<NotificationRepository.ClaimedAlert> alerts = notifications.claimDue(clock.instant(),
-                                                                                        Duration.ofMinutes(10), 20);
+                                                                                        Duration.ofMinutes(10), BATCH);
 
         for(NotificationRepository.ClaimedAlert alert : alerts) {
 
@@ -69,7 +73,8 @@ public class OutboxWorker {
             }
 
         }
-        
+
+        return alerts.size();
     }
 
 }

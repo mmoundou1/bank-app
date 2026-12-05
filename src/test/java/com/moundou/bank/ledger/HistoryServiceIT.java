@@ -224,11 +224,76 @@ class HistoryServiceIT {
     }
 
     @Test
+    void aRecordWithADeactivatedMemberOffersNoUndo() {                        // T-Hist-12a, CR-21
+        UUID lent = ledger.approvedLoan(ama, ben, 2000, USD);
+        UUID repaid = ledger.approve(ledger.repayment(ledger.approvedLoan(ama, ben, 500, USD)));
+        jdbc.sql("UPDATE member SET status = 'deactivated' WHERE member_id = :id").param("id", ben).update();
+
+        assertThat(entryFor(ama, lent).undo()).isEqualTo(HistoryEntry.UndoLink.NONE);
+        assertThat(entryFor(ama, repaid).undo()).as("a repayment too").isEqualTo(HistoryEntry.UndoLink.NONE);
+
+        jdbc.sql("UPDATE member SET status = 'active' WHERE member_id = :id").param("id", ben).update();
+        assertThat(entryFor(ama, lent).undo()).as("reactivated").isEqualTo(HistoryEntry.UndoLink.SHOW);
+    }
+
+    @Test
     void recordsThatNeverCountedOfferNothing() {
         UUID pending = ledger.loan(ama, ben, 2000, USD);
         UUID declined = ledger.decline(ledger.loan(ama, ben, 300, USD));
         assertThat(entryFor(ben, pending).undo()).isEqualTo(HistoryEntry.UndoLink.NONE);
         assertThat(entryFor(ben, declined).undo()).isEqualTo(HistoryEntry.UndoLink.NONE);
+    }
+
+    // ---- History with one person: historyWith (Dashboard, ?with={id}, decided 2026-12-03) ---
+
+    @Test
+    void withOnePersonIsTheWholeHistoryNarrowedEntryForEntry() {                  // HS1
+        UUID cleo = ledger.member("Cleo");
+        UUID lent = ledger.approvedLoan(ama, ben, 1200, USD);
+        ledger.approve(ledger.correction(lent));
+        UUID borrowed = ledger.approvedLoan(ben, ama, 2000, USD);
+        ledger.repayment(borrowed);
+        ledger.approvedLoan(ama, cleo, 500, USD);
+        ledger.loan(cleo, ama, 700, USD);
+
+        List<UUID> withBen = ledger.repository().historyBetween(ama, ben).stream().map(LedgerTransaction::id).toList();
+        List<HistoryEntry> narrowed = history.historyFor(ama).stream().filter(e -> withBen.contains(e.id())).toList();
+
+        HistoryService.HistoryWith result = history.historyWith(ama, ben);
+
+        assertThat(result.otherName()).isEqualTo("Ben");
+        assertThat(result.entries()).hasSize(4).isEqualTo(narrowed);
+    }
+
+    @Test
+    void anUnknownIdOneselfAndSomeoneNeverDealtWithAreRefusedAlike() {            // HS2, SEC-2
+        UUID stranger = ledger.member("Stranger");
+        ledger.approvedLoan(ama, ben, 100, USD);
+
+        for (UUID other : List.of(UUID.randomUUID(), ama, stranger)) {
+            assertThatThrownBy(() -> history.historyWith(ama, other))
+                    .as("other %s", other).isInstanceOf(NotPermittedException.class);
+        }
+    }
+
+    @Test
+    void anyRecordInAnyStatusOpensIt() {                                          // HS3, decided 2026-12-03
+        UUID gina = ledger.member("Gina");
+        UUID pending = ledger.loan(gina, ama, 1000, USD);
+        UUID declined = ledger.decline(ledger.loan(ama, gina, 300, USD));
+
+        HistoryService.HistoryWith result = history.historyWith(ama, gina);
+
+        assertThat(result.otherName()).isEqualTo("Gina");
+        assertThat(result.entries()).extracting(HistoryEntry::id).containsExactlyInAnyOrder(pending, declined);
+    }
+
+    @Test
+    void aDeactivatedViewerIsRefusedHereToo() {                                   // HS4
+        ledger.approvedLoan(ama, ben, 100, USD);
+        jdbc.sql("UPDATE member SET status = 'deactivated' WHERE member_id = :id").param("id", ama).update();
+
+        assertThatThrownBy(() -> history.historyWith(ama, ben)).isInstanceOf(NotPermittedException.class);
     }
 
     // ---- helpers --------------------------------------------------------------------

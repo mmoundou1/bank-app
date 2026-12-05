@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en" th:lang="${#locale.language}">
+<!--/* The offline page (Dashboard feature page 30572588, D3 and 8.5; AVL-2, AVL-3), status
+  503. Shown by OfflineHandler for any screen whose database read or write failed. It
+  never shows the error itself (SEC-5): only that the ledger can't be reached.
+
+  Model (OfflineHandler):
+    nothingSaved  boolean  true after a form was sent (a POST): the write was refused,
+                           not queued (AVL-3, T-Net-5b)
+*/-->
+<head th:replace="~{layout :: head('offline.pageTitle')}"><title>Offline</title></head>
+<body>
+<nav th:replace="~{layout :: nav}"></nav>
+<main>
+  <h1 th:text="#{offline.title}">Can't reach the ledger right now</h1>
+  <p class="offline" role="status" th:text="#{offline.explain}">The ledger can't be reached right now. Try again in a few minutes.</p>
+  <p th:if="${nothingSaved}" th:text="#{offline.nothingSaved}">Nothing was saved. Send it again once the app is back.</p>
+  <p><a th:href="@{/}" th:text="#{offline.home}">Back to Home</a></p>
+</main>
+</body>
+</html>

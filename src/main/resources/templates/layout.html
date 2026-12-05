@@ -21,6 +21,7 @@
     ul.rows > li { border-top: 1px solid #8884; padding: 0.6rem 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; justify-content: space-between; }
     ul.rows form { margin: 0; }
     .muted { opacity: 0.7; }
+    .offline { border-left: 0.25rem solid #b36b00; background: #b36b0022; padding: 0.25rem 0.75rem; font-weight: 600; }
     fieldset { border: 0; padding: 0; margin: 1rem 0 0; }
     legend { font-weight: 600; padding: 0; }
     label:has(input[type=radio]), label:has(input[type=checkbox]) { font-weight: normal; margin-top: 0.5rem; }
@@ -31,6 +32,7 @@
   <a th:href="@{/}" th:text="#{nav.home}">Home</a>
   <a th:href="@{/transactions/new}" th:text="#{nav.entry}">Log a transaction</a>
   <a th:href="@{/repayments/new}" th:text="#{nav.repayment}">Record a repayment</a>
+  <a th:href="@{/people}" th:text="#{nav.people}">People</a>
   <a th:href="@{/history}" th:text="#{nav.history}">History</a>
   <a th:href="@{/profile}" th:text="#{nav.profile}">Profile</a>
   <a sec:authorize="hasRole('FAMILY_ADMINISTRATOR')"

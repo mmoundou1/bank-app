@@ -11,6 +11,12 @@ spring:
       maximum-pool-size: 5              # Neon free tier has a modest connection ceiling
       connection-timeout: 5000
       initialization-fail-timeout: -1   # do not abort startup if the DB is unreachable (AVL-2)
+      # MB-6, CR-19: let Neon sleep. Between requests and alerts the pool keeps no
+      # connection open: idle ones close after a minute, and none is kept or tested in the
+      # background. The first request after a quiet spell opens a fresh one.
+      minimum-idle: 0
+      idle-timeout: 60000
+      keepalive-time: 0
 
   # ADR-014: every user-facing string comes from messages.properties (I18N-1).
   messages:
@@ -43,6 +49,10 @@ spring:
   session:
     jdbc:
       initialize-schema: never
+      # MB-6, CR-19: Spring Session deletes expired sessions every minute by default, which
+      # would wake Neon every minute. Once a day is plenty: an expired session is refused
+      # when used, whether or not its row is gone yet.
+      cleanup-cron: "0 0 4 * * *"
 
 server:
   port: ${PORT:8080}                    # Render injects PORT; binding to it is mandatory

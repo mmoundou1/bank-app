@@ -39,7 +39,7 @@ class OutboxSchemaIT {
         UUID ama = ledger.member("Ama");
         ben = ledger.member("Ben");
         item = ledger.loan(ama, ben, 2000, USD);
-        outbox = new JdbcOutboxWriter(jdbc);
+        outbox = new JdbcOutboxWriter(jdbc, event -> { });
     }
 
     @Test

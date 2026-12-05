@@ -59,10 +59,14 @@ class HistoryTemplatesTests {
     @Controller
     static class Harness {
         static List<HistoryEntry> entries = List.of();
+        static String withName = null;
 
         @GetMapping("/test/history")
         String history(Model model) {
             model.addAttribute("entries", entries);
+            if (withName != null) {
+                model.addAttribute("withName", withName);
+            }
             model.addAttribute("timeZone", NEW_YORK);
             return "history";
         }
@@ -93,6 +97,26 @@ class HistoryTemplatesTests {
                 "Ama paid you back $20.00",
                 "Loan", "Repayment",
                 "Oct 3, 2026");
+    }
+
+    @Test
+    void historyWithOnePersonSaysWhoAndLeadsBackToAll() throws Exception {      // Dashboard, ?with={id}
+        Harness.withName = "Ama";
+        try {
+            String page = render(entry(YOU_LENT, true, null, TransactionStatus.APPROVED, null, DECIDED));
+
+            assertThat(page).contains("Your history with Ama", "Show all history", "href=\"/history\"")
+                    .doesNotContain(">Your history<");
+        } finally {
+            Harness.withName = null;
+        }
+    }
+
+    @Test
+    void theWholeHistoryHasNoLinkBack() throws Exception {
+        String page = render(entry(YOU_LENT, true, null, TransactionStatus.APPROVED, null, DECIDED));
+
+        assertThat(page).contains(">Your history<").doesNotContain("Show all history", "Your history with");
     }
 
     @Test

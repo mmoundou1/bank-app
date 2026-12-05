@@ -2,6 +2,7 @@ package com.moundou.bank;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import javax.sql.DataSource;
 import com.moundou.bank.health.HealthController;
 import com.moundou.bank.identity.GoogleSignIn;
 import com.moundou.bank.web.SecurityConfig;
@@ -10,6 +11,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -33,11 +35,23 @@ class HealthEndpointTests {
     @Autowired
     private MockMvc mockMvc;
 
+    @MockBean
+    DataSource dataSource;       // there, as in the app: /healthz must not use it (CR-19)
+
     @Test
     void healthEndpointRespondsWithoutADatabase() throws Exception {
         mockMvc.perform(get("/healthz"))
                .andExpect(status().isOk())
                .andExpect(jsonPath("$.status").value("up"))
-               .andExpect(jsonPath("$.database").value("unconfigured"));
+               .andExpect(jsonPath("$.database").doesNotExist());
+    }
+
+    @Test
+    void theKeepAlivePingNeverTouchesTheDatabase() throws Exception {      // MB-6, CR-19, ADR-016
+        // Pinged every 10 minutes to keep the application warm; a database query here would
+        // wake Neon every 10 minutes too, and use up its free allowance (PERF-5).
+        mockMvc.perform(get("/healthz")).andExpect(status().isOk());
+
+        verifyNoInteractions(dataSource);
     }
 }

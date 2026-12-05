@@ -45,20 +45,4 @@ class SignInController {
         return "login";
     }
 
-    /**
-     * The name and role come from the database, not the session: the session holds what
-     * was true at sign-in, and the member may have renamed themselves since (Auth.Roles-11).
-     */
-    @GetMapping("/")
-    String home(@AuthenticationPrincipal SignedInMember member, Model model) {
-        var me = administration.findById(member.memberId()).orElseThrow();
-        DualConfirmationService.TransactionQueue transactionQueue = dualConfirmationService.queue(member.memberId());
-
-        model.addAttribute("displayName", me.displayName());
-        model.addAttribute("toDecide", transactionQueue.toDecide());
-        model.addAttribute("waiting", transactionQueue.waiting());
-        model.addAttribute("names", transactionQueue.names());
-
-        return "home";
-    }
 }
