@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -135,5 +136,15 @@ class NotificationRepository {
         return OffsetDateTime.ofInstant(instant, ZoneOffset.UTC);
     }
 
-}
 
+    /**
+     * The earliest time a pending alert is due: a retry, or a reservation running out
+     * (MB-6). Empty when every alert is sent, skipped or failed. OutboxScheduler asks once
+     * after each visit, so the worker knows when to visit next without polling.
+     */
+    Optional<Instant> nextDueAt() {
+        return jdbc.sql("SELECT min(next_attempt_at) FROM notification WHERE state = 'pending'")
+                .query((rs, n) -> Optional.ofNullable(rs.getObject(1, OffsetDateTime.class)).map(OffsetDateTime::toInstant))
+                .single();
+    }
+}

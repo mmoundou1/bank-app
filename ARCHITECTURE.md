@@ -145,7 +145,7 @@ slow down or fail a member's click (ADR-010, TD §7).
 
 | Class | What it does |
 |---|---|
-| `OutboxWriter`, `JdbcOutboxWriter` | What the services call to queue an alert: `enqueue(transaction, recipient, kind)`. |
+| `OutboxWriter`, `JdbcOutboxWriter` | What the services call to queue an alert: `enqueue(transaction, recipient, kind)`. After the transaction commits (never before, never on a rollback) it publishes `AlertQueued`, the worker's bell (MB-6). |
 | `OutboxWorker` | One visit, `runOnce()`: claim up to 20 due alerts, then for each one read its transaction, decide, compose, send, and record the outcome. Any failure for one alert is a failed try for that alert only, and is logged. *(You wrote this one.)* |
 | `AlertRules` | Send or skip: a pending alert whose item is no longer pending is skipped (CR-18). Pure code. *(You wrote this one.)* |
 | `RetryPolicy` | After a failed send: try again after 1 min, 5 min, 30 min, 2 h, then give up (five sends in all, decided in MB-18). Pure code. *(You wrote this one.)* |
@@ -153,7 +153,8 @@ slow down or fail a member's click (ADR-010, TD §7).
 | `AlertEmails`, `ThymeleafAlertEmails` | Write the email for one alert from `templates/email`, at send time, in the recipient's words: the same `item.toDecide.*` / `item.sent.*` sentence the app shows them, and one link to `/pending/{id}`. |
 | `EmailGateway`, `EmailMessage` | Sending one email, behind an interface so the worker never knows the provider. *(You wrote these.)* |
 | `BrevoEmailGateway` | The real gateway: Brevo's HTTPS API (Render's free tier blocks SMTP), 10-second timeout. |
-| `OutboxSchedule` | Runs the worker every 15 seconds, only when `bank.notification.worker-enabled` is on (off in tests). |
+| `OutboxScheduler` | Runs the worker on its own thread, querying the database only when an alert may be due (MB-6, CR-19, ADR-016): once at startup, when `AlertQueued` rings, and at the next due time it knows (`NotificationRepository.nextDueAt`). Only when `bank.notification.worker-enabled` is on (off in tests). |
+| `NextVisit`, `Doorbell` | When the next visit is, decided after each visit (pure code), and the waiting until then or until the bell rings, which remembers a ring that comes mid-visit. |
 | `NotificationConfig`, `NotificationProperties` | Wiring and settings: base URL for links, Brevo key and sender, the on/off switch. |
 
 The reasoning behind the claim, the reservation and "possibly twice, never lost" is in
@@ -252,6 +253,7 @@ Tests sit in `src/test/java` under the same package as the class they test.
 | MB-18, MB-19 Alerts | Done (PR #31; checked live 2026-11-12) | Everything in `notification` above, plus `templates/email/` and `MemberDirectory.emailOf`. Configured on Render with `BREVO_API_KEY` (an API key, `xkeysib-…`, restricted to transactional email) and `ALERT_SENDER_EMAIL`. Design: TD §7. Tested in `AlertRulesTests`, `RetryPolicyTests`, `NotificationRepositoryIT`, `OutboxWorkerIT`, `ThymeleafAlertEmailsTests`, `BrevoEmailGatewayTests`, `OutboxScheduleTests`. |
 | MB-45 Sessions during an outage | Done, in review (PR #39) | `web/SessionConfig`, `OutageTolerantSessionRepository`, `OfflineErrorViews`; ADR-017. Tested in `OutageTolerantSessionRepositoryTests`, `OfflineErrorViewsTests`, `SignInPersistenceIT`, and `DashboardOfflineIT` (its acceptance). |
 | MB-6 Hosting | Partly done | Render, Neon and Google are live. Email provider chosen: Brevo (MB-18). Still to do: keep-alive scheduler (until then, alert retries wait while the free instance sleeps; TD §7), switching to Neon's direct endpoint |
+
 
 ---
 
