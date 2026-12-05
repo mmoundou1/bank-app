@@ -14,6 +14,7 @@ import com.moundou.bank.ledger.AuditService;
 import com.moundou.bank.ledger.LedgerTransaction;
 import com.moundou.bank.ledger.TransactionKind;
 import com.moundou.bank.ledger.TransactionStatus;
+import com.moundou.bank.ledger.DashboardService;
 import com.moundou.bank.ledger.DualConfirmationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,7 +58,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * for is always the signed-in one, and that the pages render their text. Services are
  * stand-ins; their rules are tested against Postgres in RolesAndProfileIT.
  */
-@WebMvcTest({AdminController.class, ProfileController.class, SignInController.class})
+@WebMvcTest({AdminController.class, ProfileController.class, SignInController.class, DashboardController.class})
 @Import({SecurityConfig.class, Formats.class})
 class RolesAndProfileWebTests {
 
@@ -70,7 +71,8 @@ class RolesAndProfileWebTests {
     @MockBean AuditService audit;
     @MockBean ProfileService profiles;
     @MockBean MemberAdministration administration;
-    @MockBean DualConfirmationService approvals;   // home shows the approval queue (MB-12)
+    @MockBean DashboardService dashboard;   // home is the Dashboard's (MB-15)
+    @MockBean DualConfirmationService approvals;   // still a SignInController dependency until it drops it
 
     static SignedInMember signedIn(UUID id, String name, Role role) {
         OidcIdToken token = OidcIdToken.withTokenValue("t").subject("sub-" + id)
@@ -215,14 +217,21 @@ class RolesAndProfileWebTests {
 
     @Test
     void homeShowsTheCurrentNameAndOnlyAdministratorsSeeTheAdministrationLink() throws Exception {
-        when(administration.findById(MEMBER_ID)).thenReturn(Optional.of(summary(MEMBER_ID, "Ama the Renamed", Role.FAMILY_MEMBER, true)));
-        when(administration.findById(ADMIN_ID)).thenReturn(Optional.of(summary(ADMIN_ID, "Boss", Role.FAMILY_ADMINISTRATOR, true)));
-        when(approvals.queue(any())).thenReturn(new DualConfirmationService.TransactionQueue(List.of(), List.of(), Map.of()));
+        // The name is read from the database on each load (Auth.Roles-11), inside the
+        // Dashboard's snapshot (decided 2026-12-03), so a rename shows at once.
+        when(dashboard.home(MEMBER_ID)).thenReturn(homeNamed("Ama the Renamed"));
+        when(dashboard.home(ADMIN_ID)).thenReturn(homeNamed("Boss"));
 
         mvc.perform(get("/").with(oidcLogin().oidcUser(MEMBER)))
                 .andExpect(content().string(allOf(containsString("Signed in as Ama the Renamed"),
                         containsString("Your profile"), not(containsString("href=\"/admin\"")))));
         mvc.perform(get("/").with(oidcLogin().oidcUser(ADMIN)))
                 .andExpect(content().string(containsString("href=\"/admin\"")));
+    }
+
+    static DashboardService.Home homeNamed(String name) {
+        return new DashboardService.Home(new DashboardService.Net.Live(List.of()), Optional.of(name),
+                Optional.of(new DualConfirmationService.TransactionQueue(List.of(), List.of(), Map.of())),
+                Optional.of(List.of()));
     }
 }

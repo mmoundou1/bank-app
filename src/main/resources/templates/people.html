@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en" th:lang="${#locale.language}">
+<!--/* People (MB-17; Dashboard feature page 30572588, Example 2 and table 7.3): the viewer's
+  balance with each person, one line per person and currency.
+
+  Model (DashboardController, from DashboardService.people):
+    lines  List<PersonLine>  already in People's order: currency code, then the size of the
+                             balance (largest first), then name, then member id
+
+  A heading starts each currency. The direction is in the words (USE-3); an even line is
+  muted (P6, Dashboard.Counterparty-3); a deactivated member is marked (P2). Each line opens
+  that person's screen. With the database down this page is not shown: the offline page is.
+*/-->
+<head th:replace="~{layout :: head('people.pageTitle')}"><title>Balances by person</title></head>
+<body>
+<nav th:replace="~{layout :: nav}"></nav>
+<main>
+  <h1 th:text="#{people.title}">Balances by person</h1>
+
+  <p th:if="${lines.isEmpty()}" class="muted" th:text="#{people.none}">No balances with anyone yet.</p>
+
+  <th:block th:each="line, it : ${lines}"
+            th:with="code=${'' + line.currency()},
+                     startsCurrency=${it.index == 0 or '' + lines[it.index - 1].currency() != '' + line.currency()},
+                     amount=${@formats.amount(line.balanceMinor() < 0 ? -line.balanceMinor() : line.balanceMinor(), line.currency())}">
+    <h2 th:if="${startsCurrency}" th:text="${code}">USD</h2>
+    <p class="person-line" th:classappend="${line.balanceMinor() == 0} ? 'muted'">
+      <a th:href="@{/people/{id}(id=${line.otherId()})}">
+        <span th:if="${line.balanceMinor() > 0}" th:text="#{people.owesYou(${line.otherName()}, ${amount})}">Ben owes you $30.00</span>
+        <span th:if="${line.balanceMinor() < 0}" th:text="#{people.youOwe(${line.otherName()}, ${amount})}">You owe Dan €15.00</span>
+        <span th:if="${line.balanceMinor() == 0}" th:text="#{people.even(${line.otherName()})}">You and Eve are even</span></a>
+      <span th:if="${!line.otherActive()}" class="muted" th:text="#{people.deactivated}">· deactivated</span>
+    </p>
+  </th:block>
+</main>
+</body>
+</html>

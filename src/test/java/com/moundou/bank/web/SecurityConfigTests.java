@@ -41,7 +41,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * signed-in member, and where refusals go. Google is never contacted: a signed-in
  * member is simulated with Spring Security's test support.
  */
-@WebMvcTest({SignInController.class, HealthController.class})
+@WebMvcTest({SignInController.class, HealthController.class, DashboardController.class})
 @ExtendWith(OutputCaptureExtension.class)
 @Import(SecurityConfig.class)
 class SecurityConfigTests {
@@ -57,6 +57,9 @@ class SecurityConfigTests {
 
     @MockBean
     DualConfirmationService approvals;     // home shows the approval queue (MB-12)
+
+    @MockBean
+    com.moundou.bank.ledger.DashboardService dashboard;   // home is the Dashboard's (MB-15)
 
     static SignedInMember ama() {
         OidcIdToken token = OidcIdToken.withTokenValue("token").subject("sub-ama")
@@ -114,11 +117,8 @@ class SecurityConfigTests {
     @Test
     void aSignedInMemberReachesHome() throws Exception {
         SignedInMember ama = ama();
-        org.mockito.Mockito.when(administration.findById(ama.memberId())).thenReturn(java.util.Optional.of(
-                new MemberAdministration.MemberSummary(ama.memberId(), "Ama", "ama@example.com", Role.FAMILY_MEMBER, true,
-                        java.time.ZoneId.of("Africa/Douala"))));
-        org.mockito.Mockito.when(approvals.queue(ama.memberId()))
-                .thenReturn(new DualConfirmationService.TransactionQueue(List.of(), List.of(), java.util.Map.of()));
+        org.mockito.Mockito.when(dashboard.home(ama.memberId()))
+                .thenReturn(RolesAndProfileWebTests.homeNamed("Ama"));
         mvc.perform(get("/").with(oidcLogin().oidcUser(ama)))
                 .andExpect(status().isOk())
                 .andExpect(content().string(org.hamcrest.Matchers.containsString("Signed in as Ama")));
