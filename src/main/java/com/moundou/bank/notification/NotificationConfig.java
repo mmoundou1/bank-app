@@ -10,7 +10,7 @@ import java.time.Clock;
 
 /**
  * The notification module's beans (Technical Design 7). The timer that runs the worker
- * is OutboxSchedule, which exists only when {@code bank.notification.worker-enabled} is on.
+ * is OutboxScheduler, which exists only when {@code bank.notification.worker-enabled} is on.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(NotificationProperties.class)

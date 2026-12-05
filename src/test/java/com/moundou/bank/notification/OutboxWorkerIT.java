@@ -67,7 +67,7 @@ class OutboxWorkerIT {
         ledger = new LedgerFixtures(jdbc);
         ama = ledger.member("Ama");
         ben = ledger.member("Ben");
-        outbox = new JdbcOutboxWriter(jdbc);
+        outbox = new JdbcOutboxWriter(jdbc, event -> { });
 
         // A new alert is due from the database's now(), so the worker's clock starts after
         // every alert a test inserts. A minute ahead, not a second: on a slow CI runner,
@@ -315,7 +315,7 @@ class OutboxWorkerIT {
         }
     }
 
-    private static EmailMessage addressedToRecipient(ClaimedAlert alert, com.moundou.bank.ledger.LedgerTransaction transaction) {
+    static EmailMessage addressedToRecipient(ClaimedAlert alert, com.moundou.bank.ledger.LedgerTransaction transaction) {
         return new EmailMessage(
                 alert.recipientId() + "@test",
                 alert.kind().name().toLowerCase() + " about " + transaction.id(),
