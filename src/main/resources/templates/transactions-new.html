@@ -19,8 +19,20 @@
         errors          Map: field name -> message key (EntryValidator's field names)
       Every input's name matches a component of EntryRequest, which is how Spring
       builds the record on POST.
+
+      The split preview (UI-7). While the member types, htmx sends the whole form
+      to GET /transactions/new/split-preview (on load, after a half-second pause in
+      typing, and on any change of box, person or currency) and puts the answer in
+      place of the #split-preview line. Save does not use it: the POST recomputes
+      everything. The answer is the "splitPreview" fragment below, whose model is:
+        previewError    a message key: the same error Save would give for the amount
+        previewName     the other person's name   } both set when there is a half
+        previewAmount   the half, already formatted }   to show
+      Neither: no line (split not ticked, nobody picked, box empty, ...).
     */-->
-    <form th:action="@{/transactions}" method="post" novalidate>
+    <form th:action="@{/transactions}" method="post" novalidate
+          th:attr="hx-get=@{/transactions/new/split-preview}"
+          hx-trigger="load, input delay:500ms, change" hx-target="#split-preview" hx-swap="outerHTML">
         <input type="hidden" name="submissionKey" th:value="${submissionKey}">
         <!-- Opening balances (Ledger.Entry-15) are not offered on this form yet -->
         <input type="hidden" name="openingBalance" value="false">
@@ -56,6 +68,12 @@
         <input id="amountText" name="amountText" type="text" inputmode="decimal" autocomplete="off"
                th:value="${entry?.amountText()}">
         <p th:if="${errors?.containsKey('amount')}" class="error" th:text="#{${errors['amount']}}">Error</p>
+        <!-- Split preview (UI-7): empty until htmx fills it; always present so it can be replaced -->
+        <p id="split-preview" aria-live="polite" th:fragment="splitPreview">
+            <span th:if="${previewError != null}" class="error" th:text="#{${previewError}}">Error</span>
+            <span th:if="${previewName != null}"
+                  th:text="#{entry.split.preview(${previewName}, ${previewAmount})}">Ben's half: $12.51</span>
+        </p>
 
         <label for="currencyCode" th:text="#{entry.currency.label}">Currency</label>
         <select id="currencyCode" name="currencyCode">
@@ -78,5 +96,7 @@
         <p><button type="submit" th:text="#{entry.submit}">Send for approval</button></p>
     </form>
 </main>
+<!-- htmx (ADR-008); the version must match pom.xml -->
+<script th:src="@{/webjars/htmx.org/2.0.11/dist/htmx.min.js}" defer></script>
 </body>
 </html>

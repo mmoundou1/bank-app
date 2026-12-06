@@ -34,6 +34,15 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-thymeleaf</artifactId>
     </dependency>
+    <!-- htmx (ADR-008): parts of a page updated from the server with no JavaScript of
+         our own. Served from the jar at /webjars/htmx.org/<version>/dist/htmx.min.js;
+         the version in transactions-new.html must match this one. First used for the
+         split preview (MB-11, UI-7). -->
+    <dependency>
+      <groupId>org.webjars.npm</groupId>
+      <artifactId>htmx.org</artifactId>
+      <version>2.0.11</version>
+    </dependency>
     <dependency>
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-jdbc</artifactId>
