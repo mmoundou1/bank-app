@@ -72,6 +72,25 @@ public class EntryController {
         };
     }
 
+    @GetMapping("/transactions/new/split-preview")
+    String splitPreview(@AuthenticationPrincipal SignedInMember me,
+                        EntryRequest entryRequest, Locale locale, Model model) {
+
+        switch(entryService.splitPreview(me.memberId(), entryRequest, locale)) {
+            case EntryService.SplitPreview.Error error -> {
+                model.addAttribute("previewError", error.messageKey());
+            }
+            case EntryService.SplitPreview.Half half -> {
+                model.addAttribute("previewName", half.counterpartyName());
+                model.addAttribute("previewAmount", formats.amount(half.amountMinor(), half.currency()));
+            }
+            case EntryService.SplitPreview.Hidden hidden -> {}
+        }
+
+        return "transactions-new :: splitPreview";
+
+    }
+
     private String form(Model model, SignedInMember me, UUID submissionKey) {
         model.addAttribute("submissionKey", submissionKey);
         model.addAttribute("counterparties", members.counterpartiesFor(me.memberId()));

@@ -7,10 +7,9 @@ import com.moundou.bank.notification.OutboxWriter;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Locale;
-import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
+
+import static com.moundou.bank.ledger.EntryValidator.CURRENCIES;
 
 /**
  * Records a new loan, split-the-bill entry or opening balance (SRS 3.1, UC-01,
@@ -35,6 +34,12 @@ public class EntryService {
         record Recorded(LedgerTransaction transaction, boolean alreadyRecorded) implements Outcome { }
         /** Nothing saved. Field name to message key, for inline display (UI-4). */
         record Rejected(Map<String, String> fieldErrors) implements Outcome { }
+    }
+
+    public sealed interface SplitPreview {
+        record Hidden() implements SplitPreview { }
+        record Error(String messageKey)  implements SplitPreview { }
+        record Half(String counterpartyName, long amountMinor, Currency currency) implements SplitPreview { }
     }
 
     private final MemberDirectory members;
@@ -80,6 +85,57 @@ public class EntryService {
         };
     }
 
+    /** The line under the amount while a member types a split bill (UI-7): Hidden, an Error key,
+     *  or the other person's Half. The rules are the MB-11 scenario table, one test each in SplitPreviewIT. */
+    public SplitPreview splitPreview(UUID viewerId, EntryRequest request, Locale locale) {
+
+        UUID counterpartyId  = request.counterpartyId();
+        String amountText = request.amountText();
+        String currencyCode = request.currencyCode();
+        Member counterparty = null;
+
+        if(!request.split())
+            return new SplitPreview.Hidden();
+
+        if(counterpartyId == null || amountText == null || currencyCode == null || amountText.isBlank())
+            return new SplitPreview.Hidden();
+
+        List<Member> counterpartiesForViewer = members.counterpartiesFor(viewerId);
+        boolean counterPartyPresent = false;
+
+        for (Member member : counterpartiesForViewer) {
+
+            if (member.id().equals(counterpartyId)) {
+                counterPartyPresent = true;
+                counterparty = member;
+                break;
+            }
+
+        }
+
+        if (!counterPartyPresent)
+            return new SplitPreview.Hidden();
+
+        if(!CURRENCIES.contains(currencyCode))
+            return new SplitPreview.Hidden();
+
+        Currency currency = Currency.getInstance(currencyCode);
+
+        switch (Amounts.parse(amountText, currency, locale)) {
+
+            case Amounts.Parsed.Ok ok -> {
+                return new SplitPreview.Half(counterparty.displayName(),
+                        EntryValidator.splitObligation(ok.minorUnits()),
+                        currency);
+            }
+            case Amounts.Parsed.Invalid invalid -> {
+                return new SplitPreview.Error(invalid.messageKey());
+            }
+
+        }
+
+    }
+
     public UUID submissionKey() {
         return UUID.randomUUID();
     }
@@ -95,4 +151,5 @@ public class EntryService {
         outbox.enqueue(t.id(), counterparty, OutboxWriter.AlertKind.PENDING_ALERT);
         return new Outcome.Recorded(transactions.findById(t.id()).orElseThrow(), false);
     }
+
 }
