@@ -4,7 +4,12 @@ name: Keep-alive
 # database sleep. Render spins down a free web service after 15 minutes with no inbound
 # request, and a sleeping app sends no alerts, so their retries wait (Technical Design 7).
 # This pings /healthz every 10 minutes: a 5-minute margin, because GitHub runs scheduled
-# workflows on a best-effort basis and may start them late. /healthz never touches the
+# workflows on a best-effort basis and may start them late.
+#
+# In practice GitHub started these runs hours apart, not minutes (5-7 December 2026), so
+# cron-job.org now pings /healthz every 10 minutes too (CR-23, MB-48; set up on its
+# website, not in this repository). This workflow stays as the second pinger: if either
+# one stops, the other still keeps the app warm. /healthz never touches the
 # database, and the outbox worker queries it only when an alert may be due, so Neon can
 # sleep between alerts and stay inside its free allowance (PERF-5).
 #
