@@ -7,10 +7,9 @@ import com.moundou.bank.notification.OutboxWriter;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Locale;
-import java.util.Map;
-import java.util.Optional;
-import java.util.UUID;
+import java.util.*;
+
+import static com.moundou.bank.ledger.EntryValidator.CURRENCIES;
 
 /**
  * Records a new loan, split-the-bill entry or opening balance (SRS 3.1, UC-01,
@@ -35,6 +34,12 @@ public class EntryService {
         record Recorded(LedgerTransaction transaction, boolean alreadyRecorded) implements Outcome { }
         /** Nothing saved. Field name to message key, for inline display (UI-4). */
         record Rejected(Map<String, String> fieldErrors) implements Outcome { }
+    }
+
+    public sealed interface SplitPreview {
+        record Hidden() implements SplitPreview { }
+        record Error(String messageKey)  implements SplitPreview { }
+        record Half(String counterpartyName, long amountMinor, Currency currency) implements SplitPreview { }
     }
 
     private final MemberDirectory members;
@@ -94,5 +99,46 @@ public class EntryService {
         UUID counterparty = t.initiatedBy().equals(t.creditor()) ? t.debtor() : t.creditor();
         outbox.enqueue(t.id(), counterparty, OutboxWriter.AlertKind.PENDING_ALERT);
         return new Outcome.Recorded(transactions.findById(t.id()).orElseThrow(), false);
+    }
+
+    public SplitPreview splitPreview(UUID viewerId, EntryRequest request, Locale locale) {
+
+        UUID counterpartyId  = request.counterpartyId();
+        String amountText = request.amountText();
+        String currencyCode = request.currencyCode();
+        List<Member> counterpartiesForViewer = members.counterpartiesFor(viewerId);
+        boolean counterPartyPresent = false;
+
+        for (Member member : counterpartiesForViewer) {
+
+            if (member.id().equals(counterpartyId)) {
+                counterPartyPresent = true;
+                break;
+            }
+
+        }
+
+        if(counterpartyId != null && amountText != null && currencyCode != null) {
+
+            if(!counterPartyPresent || !CURRENCIES.contains(currencyCode))
+                return new SplitPreview.Hidden();
+
+            switch(Amounts.parse(amountText, Currency.getInstance(currencyCode), locale)) {
+
+                case Amounts.Parsed.Ok ok ->  {
+                    Member counterparty = members.findById(request.counterpartyId()).orElseThrow();
+
+                    return new SplitPreview.Half(counterparty.displayName(),
+                                                    EntryValidator.splitObligation(Long.parseLong(amountText)),
+                                                                                    Currency.getInstance(currencyCode));
+                }
+                case Amounts.Parsed.Invalid invalid -> { return new SplitPreview.Error(invalid.messageKey()); }
+
+            }
+
+        }
+
+        return new SplitPreview.Hidden();
+
     }
 }
