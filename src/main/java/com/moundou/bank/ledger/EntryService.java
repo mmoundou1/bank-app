@@ -118,21 +118,30 @@ public class EntryService {
 
         }
 
-        if(counterpartyId != null && amountText != null && currencyCode != null) {
+        if(request.split()) {
 
-            if(!counterPartyPresent || !CURRENCIES.contains(currencyCode))
-                return new SplitPreview.Hidden();
+            if (counterpartyId != null && amountText != null && currencyCode != null) {
 
-            switch(Amounts.parse(amountText, Currency.getInstance(currencyCode), locale)) {
+                if (amountText.isBlank())
+                    return new SplitPreview.Hidden();
 
-                case Amounts.Parsed.Ok ok ->  {
-                    Member counterparty = members.findById(request.counterpartyId()).orElseThrow();
+                if (!counterPartyPresent || !CURRENCIES.contains(currencyCode))
+                    return new SplitPreview.Hidden();
 
-                    return new SplitPreview.Half(counterparty.displayName(),
-                                                    EntryValidator.splitObligation(Long.parseLong(amountText)),
-                                                                                    Currency.getInstance(currencyCode));
+                switch (Amounts.parse(amountText, Currency.getInstance(currencyCode), locale)) {
+
+                    case Amounts.Parsed.Ok ok -> {
+                        Member counterparty = members.findById(request.counterpartyId()).orElseThrow();
+
+                        return new SplitPreview.Half(counterparty.displayName(),
+                                EntryValidator.splitObligation(ok.minorUnits()),
+                                Currency.getInstance(currencyCode));
+                    }
+                    case Amounts.Parsed.Invalid invalid -> {
+                        return new SplitPreview.Error(invalid.messageKey());
+                    }
+
                 }
-                case Amounts.Parsed.Invalid invalid -> { return new SplitPreview.Error(invalid.messageKey()); }
 
             }
 
