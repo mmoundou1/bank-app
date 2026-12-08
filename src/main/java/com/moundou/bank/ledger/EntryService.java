@@ -85,14 +85,8 @@ public class EntryService {
         };
     }
 
-    /**
-     * Returns one of three things: an empty list, an error, or a split preview of the input amount.
-     * Rules specified by MB-11 table
-     * @param viewerId
-     * @param request
-     * @param locale
-     *
-     */
+    /** The line under the amount while a member types a split bill (UI-7): Hidden, an Error key,
+     *  or the other person's Half. The rules are the MB-11 scenario table, one test each in SplitPreviewIT. */
     public SplitPreview splitPreview(UUID viewerId, EntryRequest request, Locale locale) {
 
         UUID counterpartyId  = request.counterpartyId();
