@@ -85,6 +85,63 @@ public class EntryService {
         };
     }
 
+    /**
+     * Returns one of three things: an empty list, an error, or a split preview of the input amount.
+     * Rules specified by MB-11 table
+     * @param viewerId
+     * @param request
+     * @param locale
+     *
+     */
+    public SplitPreview splitPreview(UUID viewerId, EntryRequest request, Locale locale) {
+
+        UUID counterpartyId  = request.counterpartyId();
+        String amountText = request.amountText();
+        String currencyCode = request.currencyCode();
+        Member counterparty = null;
+
+        if(!request.split())
+            return new SplitPreview.Hidden();
+
+        if(counterpartyId == null || amountText == null || currencyCode == null || amountText.isBlank())
+            return new SplitPreview.Hidden();
+
+        List<Member> counterpartiesForViewer = members.counterpartiesFor(viewerId);
+        boolean counterPartyPresent = false;
+
+        for (Member member : counterpartiesForViewer) {
+
+            if (member.id().equals(counterpartyId)) {
+                counterPartyPresent = true;
+                counterparty = member;
+                break;
+            }
+
+        }
+
+        if (!counterPartyPresent)
+            return new SplitPreview.Hidden();
+
+        if(!CURRENCIES.contains(currencyCode))
+            return new SplitPreview.Hidden();
+
+        Currency currency = Currency.getInstance(currencyCode);
+
+        switch (Amounts.parse(amountText, currency, locale)) {
+
+            case Amounts.Parsed.Ok ok -> {
+                return new SplitPreview.Half(counterparty.displayName(),
+                        EntryValidator.splitObligation(ok.minorUnits()),
+                        currency);
+            }
+            case Amounts.Parsed.Invalid invalid -> {
+                return new SplitPreview.Error(invalid.messageKey());
+            }
+
+        }
+
+    }
+
     public UUID submissionKey() {
         return UUID.randomUUID();
     }
@@ -101,53 +158,4 @@ public class EntryService {
         return new Outcome.Recorded(transactions.findById(t.id()).orElseThrow(), false);
     }
 
-    public SplitPreview splitPreview(UUID viewerId, EntryRequest request, Locale locale) {
-
-        UUID counterpartyId  = request.counterpartyId();
-        String amountText = request.amountText();
-        String currencyCode = request.currencyCode();
-        List<Member> counterpartiesForViewer = members.counterpartiesFor(viewerId);
-        boolean counterPartyPresent = false;
-
-        for (Member member : counterpartiesForViewer) {
-
-            if (member.id().equals(counterpartyId)) {
-                counterPartyPresent = true;
-                break;
-            }
-
-        }
-
-        if(request.split()) {
-
-            if (counterpartyId != null && amountText != null && currencyCode != null) {
-
-                if (amountText.isBlank())
-                    return new SplitPreview.Hidden();
-
-                if (!counterPartyPresent || !CURRENCIES.contains(currencyCode))
-                    return new SplitPreview.Hidden();
-
-                switch (Amounts.parse(amountText, Currency.getInstance(currencyCode), locale)) {
-
-                    case Amounts.Parsed.Ok ok -> {
-                        Member counterparty = members.findById(request.counterpartyId()).orElseThrow();
-
-                        return new SplitPreview.Half(counterparty.displayName(),
-                                EntryValidator.splitObligation(ok.minorUnits()),
-                                Currency.getInstance(currencyCode));
-                    }
-                    case Amounts.Parsed.Invalid invalid -> {
-                        return new SplitPreview.Error(invalid.messageKey());
-                    }
-
-                }
-
-            }
-
-        }
-
-        return new SplitPreview.Hidden();
-
-    }
 }

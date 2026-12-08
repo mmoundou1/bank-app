@@ -74,7 +74,7 @@ public class EntryController {
 
     @GetMapping("/transactions/new/split-preview")
     String splitPreview(@AuthenticationPrincipal SignedInMember me,
-                        EntryRequest entryRequest, Locale locale, RedirectAttributes redirect, Model model) {
+                        EntryRequest entryRequest, Locale locale, Model model) {
 
         switch(entryService.splitPreview(me.memberId(), entryRequest, locale)) {
             case EntryService.SplitPreview.Error error -> {
