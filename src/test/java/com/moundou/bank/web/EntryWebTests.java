@@ -22,14 +22,19 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
+import java.lang.reflect.RecordComponent;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.Currency;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.allOf;
@@ -129,6 +134,58 @@ class EntryWebTests {
                         // The tests below send the form by hand. These two lines tie them to the real page:
                         containsString("name=\"_split\""),                              // an unticked box still arrives as false
                         containsString("name=\"openingBalance\" value=\"false\""))));
+    }
+
+    @Test
+    void theFormAsksForExactlyTheFieldsOfAnEntry() throws Exception {   // T-Entry-1a, Ledger.Entry-1
+        // What the member sees and fills in: every input, select and textarea except the hidden ones
+        // (the submission key, the CSRF token, the split box's companion). Split is an input mode of
+        // the amount (Ledger.Entry-7), so its box is the one addition to the six fields.
+        assertThat(visibleFieldNames(formPage())).containsExactlyInAnyOrder(
+                "counterpartyId", "role", "amountText", "currencyCode", "date", "note",
+                "split");
+    }
+
+    @Test
+    void neitherTheFormNorTheRequestHasAnyInterestField() throws Exception {   // T-Entry-10a, Ledger.Entry-10, BR-1
+        Pattern interest = Pattern.compile("(?i)interest|\\brate\\b|rate[A-Z_]|apr");
+
+        // The form: no field of any kind, hidden ones included, and no wording about interest.
+        String page = formPage();
+        assertThat(allFieldNames(page)).noneMatch(name -> interest.matcher(name).find());
+        assertThat(page).doesNotContainIgnoringCase("interest").doesNotContain("APR");
+
+        // The contract the form is bound to: what a hand-made request could send.
+        assertThat(Arrays.stream(EntryRequest.class.getRecordComponents()).map(RecordComponent::getName))
+                .noneMatch(name -> interest.matcher(name).find());
+    }
+
+    private String formPage() throws Exception {
+        return mvc.perform(get("/transactions/new").with(oidcLogin().oidcUser(AMA)))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+    }
+
+    /** The name of every input, select and textarea on the page. */
+    private static TreeSet<String> allFieldNames(String page) {
+        return fieldNames(page, false);
+    }
+
+    /** The same, without type="hidden" inputs. */
+    private static TreeSet<String> visibleFieldNames(String page) {
+        return fieldNames(page, true);
+    }
+
+    private static TreeSet<String> fieldNames(String page, boolean skipHidden) {
+        TreeSet<String> names = new TreeSet<>();
+        Matcher tag = Pattern.compile("<(input|select|textarea)\\b[^>]*>").matcher(page);
+        while (tag.find()) {
+            String t = tag.group();
+            if (skipHidden && t.contains("type=\"hidden\"")) continue;
+            Matcher name = Pattern.compile("\\bname=\"([^\"]+)\"").matcher(t);
+            if (name.find()) names.add(name.group(1));
+        }
+        return names;
     }
 
     @Test
