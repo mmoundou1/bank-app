@@ -85,6 +85,20 @@ class LedgerSchemaIT {
                     "role", "status", "created_at");
         }
 
+        /** CR-22 (MB-47): V4 drops the opening-balance column and its check. */
+        @Test
+        void theOpeningBalanceColumnAndItsCheckAreGone() {
+            Integer leftovers = jdbc.sql("""
+                    SELECT (SELECT count(*) FROM information_schema.columns
+                             WHERE table_schema = current_schema() AND table_name = 'transaction'
+                               AND column_name = 'is_opening_balance')
+                         + (SELECT count(*) FROM information_schema.table_constraints
+                             WHERE table_schema = current_schema()
+                               AND constraint_name = 'transaction_opening_balance_is_loan')""")
+                    .query(Integer.class).single();
+            assertThat(leftovers).isZero();
+        }
+
         /** CON-5, INT-1, ADR-013: no numeric, decimal or float anywhere in the schema. */
         @Test
         void noColumnAnywhereIsDecimalOrFloatingPoint() {
