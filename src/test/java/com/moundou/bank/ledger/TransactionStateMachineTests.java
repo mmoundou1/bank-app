@@ -78,7 +78,7 @@ class TransactionStateMachineTests {
     static LedgerTransaction item(UUID creditor, UUID debtor, UUID initiator) {
         return new LedgerTransaction(UUID.randomUUID(), TransactionKind.LOAN, creditor, debtor, 2000,
                 Currency.getInstance("USD"), LocalDate.of(2026, 10, 1), null, TransactionStatus.PENDING, null,
-                initiator, Instant.now(), null, null, null, false, UUID.randomUUID());
+                initiator, Instant.now(), null, null, null, UUID.randomUUID());
     }
 
     @Test

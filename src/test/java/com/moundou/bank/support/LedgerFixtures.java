@@ -63,7 +63,7 @@ public final class LedgerFixtures {
     /** A pending loan: {@code lender} is creditor, {@code borrower} is debtor. */
     public UUID loan(UUID lender, UUID borrower, long amountMinor, Currency currency) {
         return insert(new NewTransaction(UUID.randomUUID(), TransactionKind.LOAN, lender, borrower,
-                amountMinor, currency, DATE, null, lender, null, null, false, UUID.randomUUID()));
+                amountMinor, currency, DATE, null, lender, null, null, UUID.randomUUID()));
     }
 
     /** A pending repayment of {@code loanId}, recorded by the borrower: borrower -> lender. */
@@ -78,7 +78,7 @@ public final class LedgerFixtures {
         UUID borrower = loan.debtor();
         UUID lender = loan.creditor();
         return insert(new NewTransaction(UUID.randomUUID(), TransactionKind.REPAYMENT, borrower, lender,
-                amountMinor, currency, DATE, null, borrower, loanId, null, false, UUID.randomUUID()));
+                amountMinor, currency, DATE, null, borrower, loanId, null, UUID.randomUUID()));
     }
 
     /** A pending compensating entry reversing {@code targetId}: its parties swapped. */
@@ -91,7 +91,7 @@ public final class LedgerFixtures {
         var target = repository.findById(targetId).orElseThrow();
         return insert(new NewTransaction(UUID.randomUUID(), TransactionKind.COMPENSATING,
                 target.debtor(), target.creditor(), target.amountMinor(), currency, DATE, null,
-                target.debtor(), null, targetId, false, UUID.randomUUID()));
+                target.debtor(), null, targetId, UUID.randomUUID()));
     }
 
     public UUID insert(NewTransaction t) {

@@ -159,7 +159,7 @@ class RolesAndProfileWebTests {
         Currency usd = Currency.getInstance("USD");
         var loan = new LedgerTransaction(UUID.randomUUID(), TransactionKind.LOAN, MEMBER_ID, ben, 7500, usd,
                 LocalDate.of(2026, 9, 1), "dinner", TransactionStatus.APPROVED, null, MEMBER_ID, Instant.now(), Instant.now(),
-                null, null, false, UUID.randomUUID());
+                null, null, UUID.randomUUID());
         when(audit.audit(ADMIN_ID, MEMBER_ID, ben)).thenReturn(Optional.of(
                 new AuditService.AuditView(a, b, List.of(loan), Map.of(usd, 7500L))));
 

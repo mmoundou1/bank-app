@@ -117,7 +117,7 @@ All code is under `src/main/java/com/moundou/bank/`.
 
 | Class | What it is |
 |---|---|
-| `EntryService` | Records a new loan, split or opening balance: one transaction row, one history row and one outbox row, all or nothing. Handles retries using the submission key. |
+| `EntryService` | Records a new loan or split: one transaction row, one history row and one outbox row, all or nothing. Handles retries using the submission key. |
 | `EntryValidator` | Every entry rule (`Ledger.Entry-1` to `-16`) as pure code. Returns all the field errors at once. |
 | `EntryRequest` | What the entry form submits, as typed. The form's input for `EntryService`. |
 | `Amounts` | Parses typed text such as "12.50" into integer minor units (1250), with no floating point anywhere. |
@@ -135,7 +135,7 @@ All code is under `src/main/java/com/moundou/bank/`.
 | `CompensationService` | Raises a compensating entry (MB-14): checks the member, locks the target, recognises a retried submission, asks `UndoRules`, then writes the correction, its history row and a pending alert in one transaction. *(You wrote this one.)* |
 | `LoanStanding` | What `loanStandingIfApproved` returns: is the loan reversed, and how many of its repayments still stand. The service decides from it. |
 | `AuditService` | The administrator's view of two members' dealings. It lives here because it reads ledger data. |
-| `LedgerConfig`, `LedgerProperties` | Wiring: the clock and the onboarding end date. |
+| `LedgerConfig` | Wiring: the clock and the entry validator. |
 
 ### `notification`
 
@@ -264,7 +264,6 @@ controller or template on purpose.
 
 | Piece | Where |
 |---|---|
-| Opening balances during onboarding (Ledger.Entry-15, -16): a checkbox shown only while the window is open. The template currently sends `openingBalance=false` | `EntryController` (is the window open?), `transactions-new.html` |
 | `GET /transactions/new/split-preview`: "Ben will owe you $12.51" while typing a split (UI-7) | `EntryController`; uses `EntryValidator.splitObligation`; htmx, new for this project |
 | ~~The initiator's pending list~~ | Done with MB-15: Home's "Sent by you, waiting" |
 | USE-1: an entry in under 30 seconds on a real phone | Manual check after deploy |

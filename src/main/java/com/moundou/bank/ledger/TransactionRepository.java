@@ -59,7 +59,7 @@ public class TransactionRepository {
             transaction_id, kind, creditor_id, debtor_id, amount_minor, currency,
             transaction_date, note, status, decline_reason, initiated_by, created_at,
             decided_at, settles_transaction_id, corrects_transaction_id,
-            is_opening_balance, submission_key""";
+            submission_key""";
 
     private final JdbcClient jdbc;
 
@@ -497,7 +497,6 @@ public class TransactionRepository {
                 toInstant(rs.getObject("decided_at", OffsetDateTime.class)),
                 rs.getObject("settles_transaction_id", UUID.class),
                 rs.getObject("corrects_transaction_id", UUID.class),
-                rs.getBoolean("is_opening_balance"),
                 rs.getObject("submission_key", UUID.class));
     }
 

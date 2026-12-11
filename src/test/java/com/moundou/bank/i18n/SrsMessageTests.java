@@ -22,7 +22,6 @@ class SrsMessageTests {
     private static final Map<String, String> REQUIRED = Map.of(
             "ledger.entry.amount.notPositive", "Amount must be greater than zero",                                    // Ledger.Entry-2
             "ledger.entry.counterparty.self", "Counterparty cannot be yourself",                                      // Ledger.Entry-3
-            "ledger.entry.openingBalance.closed", "Opening balances can only be recorded during onboarding",          // Ledger.Entry-16
             "ledger.repayment.amount.mismatch", "Repayment must match the outstanding loan amount exactly",            // Ledger.Repayment-7
             "ledger.repayment.currency.mismatch", "Repayment must be in the loan's currency",                          // Ledger.Repayment-9
             "ledger.repayment.loan.notOutstanding", "This loan is no longer outstanding",                              // Ledger.Repayment-10

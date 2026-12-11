@@ -25,7 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * and the positions in each currency must add up to exactly zero.
  *
  * When MB-7 and the ledger services land, this becomes an integration test: generate
- * sequences of loans, opening balances, split entries, repayments, cancellations and
+ * sequences of loans, split entries, repayments, cancellations and
  * compensating entries through the services, then read the member_net view. The
  * property stays the same; only where the rows come from changes.
  */

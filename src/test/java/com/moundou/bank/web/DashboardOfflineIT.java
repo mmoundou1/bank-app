@@ -122,7 +122,6 @@ class DashboardOfflineIT {
         // T-Net-5b, AVL-3: a real form is refused with a clear message, not kept for later.
         MvcResult submitted = mvc.perform(post("/transactions")
                         .param("submissionKey", UUID.randomUUID().toString())
-                        .param("openingBalance", "false")
                         .param("counterpartyId", ben.toString())
                         .param("role", "LENDER")
                         .param("_split", "on")

@@ -50,7 +50,7 @@ class RepaymentTemplatesTests {
     static LedgerTransaction loan(UUID lender, long amountMinor, String currency, String note) {
         return new LedgerTransaction(UUID.randomUUID(), TransactionKind.LOAN, lender, BEN.memberId(), amountMinor,
                 Currency.getInstance(currency), LocalDate.of(2026, 9, 28), note, TransactionStatus.APPROVED, null,
-                lender, Instant.now(), Instant.now(), null, null, false, UUID.randomUUID());
+                lender, Instant.now(), Instant.now(), null, null, UUID.randomUUID());
     }
 
     static final LedgerTransaction FROM_AMA = loan(AMA, 2000, "USD", "Groceries");

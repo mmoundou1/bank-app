@@ -33,16 +33,16 @@ class EntryValidatorTests {
     /** 2026-09-27 23:30 UTC: already the 28th in Douala, still the 27th in New York. */
     private static final Instant LATE_ON_THE_27TH_UTC = Instant.parse("2026-09-27T23:30:00Z");
 
-    private static EntryValidator validator(Instant now, LocalDate onboardingEndsOn) {
+    private static EntryValidator validator(Instant now) {
         return new EntryValidator(Clock.fixed(now, ZoneOffset.UTC));
     }
 
     private static EntryValidator validator() {
-        return validator(LATE_ON_THE_27TH_UTC, null);
+        return validator(LATE_ON_THE_27TH_UTC);
     }
 
     private static EntryRequest request(Member counterparty, EntryRequest.Role role, String amount, String currency) {
-        return new EntryRequest(counterparty.id(), role, amount, currency, null, null, false, false, UUID.randomUUID());
+        return new EntryRequest(counterparty.id(), role, amount, currency, null, null, false, UUID.randomUUID());
     }
 
     private static EntryValidator.Result validate(EntryValidator v, Member initiator, Member counterparty, EntryRequest r) {
@@ -88,13 +88,13 @@ class EntryValidatorTests {
 
     @Test
     void aMissingSubmissionKeyIsABugNotAFieldError() {
-        EntryRequest r = new EntryRequest(BEN.id(), EntryRequest.Role.LENDER, "1", "USD", null, null, false, false, null);
+        EntryRequest r = new EntryRequest(BEN.id(), EntryRequest.Role.LENDER, "1", "USD", null, null, false, null);
         assertThatThrownBy(() -> validate(validator(), AMA, BEN, r)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     void aBlankNoteIsStoredAsNoNote() {
-        EntryRequest r = new EntryRequest(BEN.id(), EntryRequest.Role.LENDER, "1", "USD", null, "   ", false, false, UUID.randomUUID());
+        EntryRequest r = new EntryRequest(BEN.id(), EntryRequest.Role.LENDER, "1", "USD", null, "   ", false, UUID.randomUUID());
         assertThat(valid(validate(validator(), AMA, BEN, r)).note()).isNull();
     }
 
@@ -118,9 +118,9 @@ class EntryValidatorTests {
 
     @Test
     void everyProblemIsReportedAtOnceAgainstItsField() {   // UI-4
-        EntryRequest r = new EntryRequest(AMA.id(), null, "0", "GBP", LocalDate.of(2030, 1, 1), null, false, true, UUID.randomUUID());
+        EntryRequest r = new EntryRequest(AMA.id(), null, "0", "GBP", LocalDate.of(2030, 1, 1), null, false, UUID.randomUUID());
         assertThat(errors(validate(validator(), AMA, AMA, r))).containsOnlyKeys(
-                "counterparty", "role", "currency", "date", "openingBalance");
+                "counterparty", "role", "currency", "date");
         EntryRequest amount = request(BEN, EntryRequest.Role.LENDER, "0", "USD");
         assertThat(errors(validate(validator(), AMA, BEN, amount)))
                 .containsExactly(Map.entry("amount", "ledger.entry.amount.notPositive"));   // T-Entry-2a
@@ -148,7 +148,7 @@ class EntryValidatorTests {
 
     @Test
     void splitRecordsHalfAsAnOrdinaryLoanToThePayer() {   // T-Entry-7a, -7b
-        EntryRequest r = new EntryRequest(BEN.id(), EntryRequest.Role.BORROWER, "40.00", "USD", null, null, true, false, UUID.randomUUID());
+        EntryRequest r = new EntryRequest(BEN.id(), EntryRequest.Role.BORROWER, "40.00", "USD", null, null, true, UUID.randomUUID());
         NewTransaction t = valid(validate(validator(), AMA, BEN, r));
         assertThat(t.amountMinor()).isEqualTo(2000);
         assertThat(t.kind()).isEqualTo(TransactionKind.LOAN);
@@ -167,7 +167,7 @@ class EntryValidatorTests {
 
     @Test
     void theDateDefaultsToTodayInTheInitiatorsZone() {   // T-Entry-8a, -12b
-        EntryValidator v = validator(Instant.parse("2026-09-28T01:00:00Z"), null);
+        EntryValidator v = validator(Instant.parse("2026-09-28T01:00:00Z"));
         assertThat(v.today(AMA)).isEqualTo(LocalDate.of(2026, 9, 28));
         assertThat(v.today(BEN)).as("New York is still on the previous day").isEqualTo(LocalDate.of(2026, 9, 27));
         assertThat(valid(validate(v, BEN, AMA, request(AMA, EntryRequest.Role.LENDER, "1", "USD"))).transactionDate())
@@ -179,52 +179,20 @@ class EntryValidatorTests {
         // 23:30 UTC on the 27th is 00:30 on the 28th in Douala. Judged in UTC, the 28th
         // would be tomorrow and wrongly rejected.
         LocalDate the28th = LocalDate.of(2026, 9, 28);
-        EntryRequest dated28 = new EntryRequest(BEN.id(), EntryRequest.Role.LENDER, "1", "USD", the28th, null, false, false, UUID.randomUUID());
+        EntryRequest dated28 = new EntryRequest(BEN.id(), EntryRequest.Role.LENDER, "1", "USD", the28th, null, false, UUID.randomUUID());
         assertThat(valid(validate(validator(), AMA, BEN, dated28)).transactionDate()).isEqualTo(the28th);
 
         // The same date is still tomorrow for a member in New York.
-        EntryRequest fromBen = new EntryRequest(AMA.id(), EntryRequest.Role.LENDER, "1", "USD", the28th, null, false, false, UUID.randomUUID());
+        EntryRequest fromBen = new EntryRequest(AMA.id(), EntryRequest.Role.LENDER, "1", "USD", the28th, null, false, UUID.randomUUID());
         assertThat(errors(validate(validator(), BEN, AMA, fromBen))).containsEntry("date", "ledger.entry.date.future");
     }
 
     @Test
     void earlierDatesAreAcceptedAndLaterOnesRejected() {   // T-Entry-8b, -8c
         LocalDate today = validator().today(AMA);
-        EntryRequest yesterday = new EntryRequest(BEN.id(), EntryRequest.Role.LENDER, "1", "USD", today.minusDays(1), null, false, false, UUID.randomUUID());
-        EntryRequest tomorrow = new EntryRequest(BEN.id(), EntryRequest.Role.LENDER, "1", "USD", today.plusDays(1), null, false, false, UUID.randomUUID());
+        EntryRequest yesterday = new EntryRequest(BEN.id(), EntryRequest.Role.LENDER, "1", "USD", today.minusDays(1), null, false, UUID.randomUUID());
+        EntryRequest tomorrow = new EntryRequest(BEN.id(), EntryRequest.Role.LENDER, "1", "USD", today.plusDays(1), null, false, UUID.randomUUID());
         assertThat(valid(validate(validator(), AMA, BEN, yesterday)).transactionDate()).isEqualTo(today.minusDays(1));
         assertThat(errors(validate(validator(), AMA, BEN, tomorrow))).containsEntry("date", "ledger.entry.date.future");
-    }
-
-    // ---- Opening balances (Ledger.Entry-15, -16) --------------------------------------
-
-    private static EntryRequest openingBalance(LocalDate date) {
-        return new EntryRequest(BEN.id(), EntryRequest.Role.LENDER, "150.00", "USD", date, "from 2022", false, true, UUID.randomUUID());
-    }
-
-    @Test
-    void anOpeningBalanceIsAnOrdinaryLoanWithItsOriginalDate() {   // T-Entry-15a
-        NewTransaction t = valid(validate(validator(LATE_ON_THE_27TH_UTC, LocalDate.of(2026, 10, 31)), AMA, BEN,
-                openingBalance(LocalDate.of(2022, 3, 14))));
-        assertThat(t.openingBalance()).isTrue();
-        assertThat(t.kind()).isEqualTo(TransactionKind.LOAN);
-        assertThat(t.transactionDate()).isEqualTo(LocalDate.of(2022, 3, 14));
-    }
-
-    @Test
-    void theOnboardingWindowIncludesItsLastDayInTheMembersZone() {   // T-Entry-16a
-        LocalDate endsOn = LocalDate.of(2026, 9, 27);
-        // 23:30 UTC on the 27th: still the 27th in New York, already the 28th in Douala.
-        EntryValidator v = validator(LATE_ON_THE_27TH_UTC, endsOn);
-        EntryRequest fromBen = new EntryRequest(AMA.id(), EntryRequest.Role.LENDER, "150.00", "USD", LocalDate.of(2022, 3, 14), null, false, true, UUID.randomUUID());
-        assertThat(valid(validate(v, BEN, AMA, fromBen)).openingBalance()).isTrue();
-        assertThat(errors(validate(v, AMA, BEN, openingBalance(LocalDate.of(2022, 3, 14)))))
-                .containsExactly(Map.entry("openingBalance", "ledger.entry.openingBalance.closed"));
-    }
-
-    @Test
-    void noConfiguredWindowMeansClosed() {
-        assertThat(errors(validate(validator(LATE_ON_THE_27TH_UTC, null), AMA, BEN, openingBalance(LocalDate.of(2022, 3, 14)))))
-                .containsEntry("openingBalance", "ledger.entry.openingBalance.closed");
     }
 }

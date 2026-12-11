@@ -38,7 +38,7 @@ class LedgerMessageKeyTests {
                 }
             }
         }
-        assertThat(keys).as("keys found by reflection").hasSizeGreaterThanOrEqualTo(12);
+        assertThat(keys).as("keys found by reflection").hasSizeGreaterThanOrEqualTo(11);   // 12 before CR-22 retired ledger.entry.openingBalance.closed
         assertThat(keys).allSatisfy(key -> assertThat(bundle).as(key).containsKey(key));
     }
 

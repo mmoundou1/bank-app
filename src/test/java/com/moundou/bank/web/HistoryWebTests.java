@@ -56,7 +56,7 @@ class HistoryWebTests {
 
     final List<HistoryEntry> entries = List.of(new HistoryEntry(HistoryDirection.YOU_BORROWED, "Ama", false,
             2000, Currency.getInstance("USD"), LocalDate.of(2026, 10, 3), null, TransactionStatus.PENDING,
-            null, null, false, null, null, UUID.randomUUID(), HistoryEntry.UndoLink.NONE));
+            null, null, null, null, UUID.randomUUID(), HistoryEntry.UndoLink.NONE));
 
     @BeforeEach
     void bensHistory() {

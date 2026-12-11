@@ -225,6 +225,6 @@ class ViewerSideTests {
                                          int dayOfOctober, UUID settles, UUID corrects) {
         return new LedgerTransaction(UUID.randomUUID(), kind, creditor, debtor, amountMinor, USD,
                 LocalDate.of(2026, 10, dayOfOctober), null, TransactionStatus.APPROVED, null, creditor,
-                Instant.now(), Instant.now(), settles, corrects, false, UUID.randomUUID());
+                Instant.now(), Instant.now(), settles, corrects, UUID.randomUUID());
     }
 }

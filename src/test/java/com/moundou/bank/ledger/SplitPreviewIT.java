@@ -68,7 +68,7 @@ class SplitPreviewIT {
 
     /** The form as it stands while Ama types: only the four fields the preview reads matter. */
     static EntryRequest form(boolean split, UUID person, String amount, String currency) {
-        return new EntryRequest(person, null, amount, currency, null, null, split, false, UUID.randomUUID());
+        return new EntryRequest(person, null, amount, currency, null, null, split, UUID.randomUUID());
     }
 
     SplitPreview preview(boolean split, UUID person, String amount, String currency) {

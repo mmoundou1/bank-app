@@ -50,7 +50,7 @@ class ApprovalTemplatesTests {
     static LedgerTransaction pending(TransactionKind kind, UUID creditor, UUID debtor, UUID initiator) {
         return new LedgerTransaction(UUID.randomUUID(), kind, creditor, debtor, 2000, USD,
                 LocalDate.of(2026, 10, 1), "Groceries", TransactionStatus.PENDING, null, initiator,
-                Instant.now(), null, null, null, false, UUID.randomUUID());
+                Instant.now(), null, null, null, UUID.randomUUID());
     }
 
     /** Ben lent Ama $20.00 and is waiting for her. */

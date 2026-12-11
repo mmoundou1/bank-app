@@ -205,6 +205,6 @@ class HistoryQueriesIT {
 
     private UUID loanOn(LocalDate date, UUID lender, UUID borrower) {
         return ledger.insert(new NewTransaction(UUID.randomUUID(), TransactionKind.LOAN, lender, borrower,
-                1000, USD, date, null, lender, null, null, false, UUID.randomUUID()));
+                1000, USD, date, null, lender, null, null, UUID.randomUUID()));
     }
 }

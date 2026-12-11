@@ -36,7 +36,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * with the migrations applied: the service, its transaction, the schema and the outbox
  * together. Test IDs are from the Test Derivation page.
  */
-@SpringBootTest(properties = "bank.ledger.onboarding-ends-on=2026-10-31")
+@SpringBootTest
 class EntryServiceIT {
 
     /** 2026-09-27 16:00 UTC: the 27th in Douala, where the fixture members live. */
@@ -80,7 +80,7 @@ class EntryServiceIT {
     // ---- helpers ------------------------------------------------------------------
 
     EntryRequest lend(UUID to, String amount, String currency) {
-        return new EntryRequest(to, EntryRequest.Role.LENDER, amount, currency, null, null, false, false, UUID.randomUUID());
+        return new EntryRequest(to, EntryRequest.Role.LENDER, amount, currency, null, null, false, UUID.randomUUID());
     }
 
     LedgerTransaction recorded(EntryService.Outcome outcome) {
@@ -143,7 +143,7 @@ class EntryServiceIT {
 
     @Test
     void aBorrowerEntryAlertsTheLender() {
-        EntryRequest borrow = new EntryRequest(ben, EntryRequest.Role.BORROWER, "5", "EUR", null, null, false, false, UUID.randomUUID());
+        EntryRequest borrow = new EntryRequest(ben, EntryRequest.Role.BORROWER, "5", "EUR", null, null, false, UUID.randomUUID());
         LedgerTransaction t = recorded(entries.submit(ama, borrow, Locale.ENGLISH));
         assertThat(t.creditor()).isEqualTo(ben);
         assertThat(jdbc.sql("SELECT recipient_id FROM notification WHERE transaction_id = :t")
@@ -152,7 +152,7 @@ class EntryServiceIT {
 
     @Test
     void aSplitIsStoredAsAnOrdinaryLoanForHalf() {   // T-Entry-7a, -7b
-        EntryRequest split = new EntryRequest(ben, null, "40.00", "USD", null, "dinner", true, false, UUID.randomUUID());
+        EntryRequest split = new EntryRequest(ben, null, "40.00", "USD", null, "dinner", true, UUID.randomUUID());
         LedgerTransaction t = recorded(entries.submit(ama, split, Locale.ENGLISH));
         assertThat(t.kind()).isEqualTo(TransactionKind.LOAN);
         assertThat(t.amountMinor()).isEqualTo(2000);
@@ -163,7 +163,7 @@ class EntryServiceIT {
     void oddUnitSplitsNeverBreakTheZeroSum() {   // T-Entry-11b, INT-7
         for (int i = 0; i < 10; i++) {
             EntryRequest split = new EntryRequest(i % 2 == 0 ? ben : ama, null, "25.0" + (2 * i % 10 + 1), "USD",
-                    null, null, true, false, UUID.randomUUID());
+                    null, null, true, UUID.randomUUID());
             UUID payer = i % 2 == 0 ? ama : ben;
             ledger.approve(recorded(entries.submit(payer, split, Locale.ENGLISH)).id());
         }
@@ -176,7 +176,7 @@ class EntryServiceIT {
         try {
             TimeZone.setDefault(TimeZone.getTimeZone("America/Bogota"));   // UTC-5, no daylight saving
             EntryRequest r = new EntryRequest(ben, EntryRequest.Role.LENDER, "3", "USD",
-                    LocalDate.of(2026, 9, 1), null, false, false, UUID.randomUUID());
+                    LocalDate.of(2026, 9, 1), null, false, UUID.randomUUID());
             UUID id = recorded(entries.submit(ama, r, Locale.ENGLISH)).id();
             assertThat(ledger.repository().findById(id).orElseThrow().transactionDate()).isEqualTo(LocalDate.of(2026, 9, 1));
             assertThat(jdbc.sql("SELECT transaction_date::text FROM transaction WHERE transaction_id = :id")
@@ -231,31 +231,9 @@ class EntryServiceIT {
     }
 
     @Test
-    void anOpeningBalanceIsAcceptedDuringOnboarding() {   // T-Entry-15a
-        EntryRequest opening = new EntryRequest(ben, EntryRequest.Role.LENDER, "150.00", "USD",
-                LocalDate.of(2022, 3, 14), "before the app", false, true, UUID.randomUUID());
-        LedgerTransaction t = recorded(entries.submit(ama, opening, Locale.ENGLISH));
-        assertThat(t.openingBalance()).isTrue();
-        assertThat(t.kind()).isEqualTo(TransactionKind.LOAN);
-        assertThat(t.transactionDate()).isEqualTo(LocalDate.of(2022, 3, 14));
-        assertThat(t.status()).isEqualTo(TransactionStatus.PENDING);
-        assertThat(count("notification")).isOne();
-    }
-
-    @Test
-    void anOpeningBalanceAfterOnboardingIsRejectedAndNothingIsWritten() {   // T-Entry-16a
-        clock.set(Instant.parse("2026-11-01T12:00:00Z"));
-        EntryRequest opening = new EntryRequest(ben, EntryRequest.Role.LENDER, "150.00", "USD",
-                LocalDate.of(2022, 3, 14), null, false, true, UUID.randomUUID());
-        assertThat(entries.submit(ama, opening, Locale.ENGLISH)).isEqualTo(new EntryService.Outcome.Rejected(
-                Map.of("openingBalance", "ledger.entry.openingBalance.closed")));
-        assertThat(count("transaction") + count("notification") + count("transaction_status_history")).isZero();
-    }
-
-    @Test
     void anInvalidEntryWritesNothing() {   // T-Entry-2a, -3a
         var outcome = entries.submit(ama, new EntryRequest(ama, EntryRequest.Role.LENDER, "0", "USD",
-                null, null, false, false, UUID.randomUUID()), Locale.ENGLISH);
+                null, null, false, UUID.randomUUID()), Locale.ENGLISH);
         assertThat(outcome).isInstanceOf(EntryService.Outcome.Rejected.class);
         assertThat(((EntryService.Outcome.Rejected) outcome).fieldErrors()).containsOnlyKeys("counterparty", "amount");
         assertThat(count("transaction")).isZero();
