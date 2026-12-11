@@ -31,7 +31,6 @@ public final class EntryValidator {
     public static final String AMOUNT = "amount";
     public static final String CURRENCY = "currency";
     public static final String DATE = "date";
-    public static final String OPENING_BALANCE = "openingBalance";
 
     // Message keys. The three with SRS-mandated wording are checked by SrsMessageTests.
     static final String COUNTERPARTY_REQUIRED = "ledger.entry.counterparty.required";
@@ -40,22 +39,17 @@ public final class EntryValidator {
     static final String ROLE_REQUIRED = "ledger.entry.role.required";
     static final String CURRENCY_UNSUPPORTED = "ledger.entry.currency.unsupported";          // Ledger.Entry-13
     static final String DATE_FUTURE = "ledger.entry.date.future";                            // Ledger.Entry-8
-    static final String OPENING_BALANCE_CLOSED = "ledger.entry.openingBalance.closed";        // Ledger.Entry-16
 
     /** The largest amount the schema holds: amount_minor is a Postgres integer (MB-7). */
     static final long MAX_MINOR_UNITS = Integer.MAX_VALUE;
 
     private final Clock clock;
-    private final LocalDate onboardingEndsOn;
 
     /**
-     * @param onboardingEndsOn last day, inclusive, on which opening balances are accepted
-     *                         (Ledger.Entry-16), judged in the initiator's own zone.
-     *                         Null means the window is closed.
+     *
      */
-    public EntryValidator(Clock clock, LocalDate onboardingEndsOn) {
+    public EntryValidator(Clock clock) {
         this.clock = clock;
-        this.onboardingEndsOn = onboardingEndsOn;
     }
 
     public sealed interface Result {
@@ -146,7 +140,7 @@ public final class EntryValidator {
                 currency,
                 date,
                 request.note() == null || request.note().isBlank() ? null : request.note().strip(),
-                initiator.id(),                       // Ledger.Entry-9
+                initiator.id(),
                 null,
                 null,
                 request.submissionKey()));

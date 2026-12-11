@@ -34,7 +34,7 @@ class EntryValidatorTests {
     private static final Instant LATE_ON_THE_27TH_UTC = Instant.parse("2026-09-27T23:30:00Z");
 
     private static EntryValidator validator(Instant now, LocalDate onboardingEndsOn) {
-        return new EntryValidator(Clock.fixed(now, ZoneOffset.UTC), onboardingEndsOn);
+        return new EntryValidator(Clock.fixed(now, ZoneOffset.UTC));
     }
 
     private static EntryValidator validator() {
