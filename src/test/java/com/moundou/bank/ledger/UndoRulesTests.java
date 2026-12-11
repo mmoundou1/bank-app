@@ -299,6 +299,6 @@ class UndoRulesTests {
                                          UUID settles, UUID corrects) {
         return new LedgerTransaction(UUID.randomUUID(), kind, creditor, debtor, 2000, USD, LocalDate.of(2026, 9, 3),
                 null, status, status == DECLINED ? "not mine" : null, creditor, Instant.now(),
-                status == PENDING ? null : Instant.now(), settles, corrects, false, UUID.randomUUID());
+                status == PENDING ? null : Instant.now(), settles, corrects, UUID.randomUUID());
     }
 }

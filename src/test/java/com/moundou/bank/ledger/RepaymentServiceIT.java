@@ -147,7 +147,6 @@ class RepaymentServiceIT {
             assertThat(r.currency()).isEqualTo(USD);
             assertThat(r.settlesTransactionId()).isEqualTo(loan);
             assertThat(r.initiatedBy()).isEqualTo(ben);
-            assertThat(r.openingBalance()).isFalse();
         }
 
         @Test

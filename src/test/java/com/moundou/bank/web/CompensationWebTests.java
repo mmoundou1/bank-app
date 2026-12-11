@@ -165,6 +165,6 @@ class CompensationWebTests {
     static LedgerTransaction row(TransactionKind kind, UUID creditor, UUID debtor, UUID corrects) {
         return new LedgerTransaction(UUID.randomUUID(), kind, creditor, debtor, 2000, USD, LocalDate.of(2026, 9, 3),
                 null, corrects == null ? TransactionStatus.APPROVED : TransactionStatus.PENDING, null, creditor,
-                Instant.now(), Instant.now(), null, corrects, false, UUID.randomUUID());
+                Instant.now(), Instant.now(), null, corrects, UUID.randomUUID());
     }
 }

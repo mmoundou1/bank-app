@@ -28,8 +28,7 @@
         th:with="creditor=${t.creditor() == a.id() ? a.displayName() : b.displayName()},
                  debtor=${t.debtor() == a.id() ? a.displayName() : b.displayName()}">
       <span>
-        <strong th:text="#{${'audit.kind.' + t.kind().dbValue()}(${creditor}, ${debtor})}">Ama lent to Ben</strong>
-        <span th:if="${t.openingBalance()}" class="hint" th:text="#{audit.openingBalance}">Opening balance</span><br>
+        <strong th:text="#{${'audit.kind.' + t.kind().dbValue()}(${creditor}, ${debtor})}">Ama lent to Ben</strong><br>
         <span class="hint" th:text="${@formats.date(t.transactionDate())}">Sep 28, 2026</span>
         <span class="hint" aria-hidden="true">·</span>
         <span class="hint" th:text="#{${'status.' + t.status().dbValue()}}">Approved</span>

@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Slow suite. MB-10 against real Postgres: administration, profiles and the audit view,
  * through the Spring context. Test IDs are from the Test Derivation page (SRS 1.11).
  */
-@SpringBootTest(properties = "bank.ledger.onboarding-ends-on=2030-12-31")
+@SpringBootTest
 class RolesAndProfileIT {
 
     @DynamicPropertySource
@@ -148,7 +148,7 @@ class RolesAndProfileIT {
     void aDeactivatedMemberCannotBeChosenAsACounterparty() {   // T-Roles-4a, through MB-11's service
         admin.deactivate(boss, ben);
         var outcome = entries.submit(ama, new EntryRequest(ben, EntryRequest.Role.LENDER, "5", "USD",
-                null, null, false, false, UUID.randomUUID()), Locale.ENGLISH);
+                null, null, false, UUID.randomUUID()), Locale.ENGLISH);
         assertThat(outcome).isEqualTo(new EntryService.Outcome.Rejected(Map.of("counterparty", "ledger.entry.counterparty.unavailable")));
     }
 
@@ -232,7 +232,7 @@ class RolesAndProfileIT {
         assertThat(profiles.view(ama)).isEqualTo(new ProfileRules.Profile("Ama M.", ZoneId.of("Pacific/Kiritimati")));
 
         var saved = (EntryService.Outcome.Recorded) entries.submit(ama, new EntryRequest(ben, EntryRequest.Role.LENDER,
-                "5", "USD", null, null, false, false, UUID.randomUUID()), Locale.ENGLISH);
+                "5", "USD", null, null, false, UUID.randomUUID()), Locale.ENGLISH);
         assertThat(saved.transaction().transactionDate())
                 .isEqualTo(java.time.LocalDate.now(ZoneId.of("Pacific/Kiritimati")));
     }

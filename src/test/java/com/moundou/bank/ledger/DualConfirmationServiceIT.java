@@ -44,7 +44,7 @@ import static org.mockito.Mockito.reset;
  *
  * Ama sends, Ben decides, Cleo is a member who is party to nothing here.
  */
-@SpringBootTest(properties = "bank.ledger.onboarding-ends-on=2026-10-31")
+@SpringBootTest
 class DualConfirmationServiceIT {
 
     static final Instant NOW = Instant.parse("2026-10-08T16:00:00Z");

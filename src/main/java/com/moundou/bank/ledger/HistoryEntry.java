@@ -17,7 +17,6 @@ import java.util.UUID;
  * @param status
  * @param declineReason - may contain null value
  * @param decidedAt - null while the transaction status is "Pending"
- * @param openingBalance
  * @param targetDirection - null, unless @param direction is set to CORRECTION
  * @param targetDate - null, unless @param direction is set to CORRECTION
  * @param id - the transaction's id, for the undo link (MB-14 journey 2)
@@ -34,7 +33,6 @@ public record HistoryEntry(HistoryDirection direction,
                            TransactionStatus status,
                            String declineReason,
                            Instant decidedAt,
-                           boolean openingBalance,
                            HistoryDirection targetDirection,
                            LocalDate targetDate,
                            UUID id,

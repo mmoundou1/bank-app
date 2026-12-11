@@ -27,6 +27,5 @@ public record LedgerTransaction(
         Instant decidedAt,
         UUID settlesTransactionId,
         UUID correctsTransactionId,
-        boolean openingBalance,
         UUID submissionKey) {
 }

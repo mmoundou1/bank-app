@@ -81,14 +81,14 @@ class RepaymentWebTests {
     static LedgerTransaction loan() {
         return new LedgerTransaction(UUID.randomUUID(), TransactionKind.LOAN, AMA, BEN.memberId(), 2000, USD,
                 LocalDate.of(2026, 9, 28), null, TransactionStatus.APPROVED, null, AMA,
-                Instant.now(), Instant.now(), null, null, false, UUID.randomUUID());
+                Instant.now(), Instant.now(), null, null, UUID.randomUUID());
     }
 
     /** The repayment the service would save for that loan: Ben is the creditor now (D2). */
     LedgerTransaction repayment() {
         return new LedgerTransaction(UUID.randomUUID(), TransactionKind.REPAYMENT, BEN.memberId(), AMA, 2000, USD,
                 LocalDate.of(2026, 10, 18), null, TransactionStatus.PENDING, null, BEN.memberId(),
-                Instant.now(), null, loan.id(), null, false, KEY);
+                Instant.now(), null, loan.id(), null, KEY);
     }
 
     MockHttpServletRequestBuilder submit() {

@@ -96,14 +96,13 @@ class EntryWebTests {
     static LedgerTransaction loan(UUID creditor, UUID debtor) {
         return new LedgerTransaction(UUID.randomUUID(), TransactionKind.LOAN, creditor, debtor, 2000, USD,
                 LocalDate.of(2026, 9, 30), null, TransactionStatus.PENDING, null, AMA.memberId(),
-                Instant.now(), Instant.now(), null, null, false, KEY);
+                Instant.now(), Instant.now(), null, null, KEY);
     }
 
     /** The form as a browser sends it: Ama lent Ben $20.00, nothing ticked. */
     static MockHttpServletRequestBuilder submit() {
         return post("/transactions")
                 .param("submissionKey", KEY.toString())
-                .param("openingBalance", "false")
                 .param("counterpartyId", BEN.toString())
                 .param("role", "LENDER")
                 .param("_split", "on")              // the box is unticked, so only its marker arrives
@@ -131,9 +130,8 @@ class EntryWebTests {
                         containsString("<option value=\"EUR\">Euros (EUR)</option>"),
                         containsString("value=\"2026-10-04\""),                         // Ledger.Entry-8, -12
                         containsString("max=\"2026-10-04\""),
-                        // The tests below send the form by hand. These two lines tie them to the real page:
-                        containsString("name=\"_split\""),                              // an unticked box still arrives as false
-                        containsString("name=\"openingBalance\" value=\"false\""))));
+                        // The tests below send the form by hand. This line ties them to the real page:
+                        containsString("name=\"_split\""))));                          // an unticked box still arrives as false
     }
 
     @Test
@@ -243,7 +241,7 @@ class EntryWebTests {
 
         verify(entries).submit(eq(AMA.memberId()), sent.capture(), any());
         assertThat(sent.getValue()).isEqualTo(new EntryRequest(BEN, EntryRequest.Role.LENDER, "20.00", "USD",
-                LocalDate.of(2026, 9, 30), "taxi", false, false, KEY));   // an unticked split arrives as false
+                LocalDate.of(2026, 9, 30), "taxi", false, KEY));   // an unticked split arrives as false
     }
 
     @Test

@@ -31,7 +31,6 @@ public final class EntryValidator {
     public static final String AMOUNT = "amount";
     public static final String CURRENCY = "currency";
     public static final String DATE = "date";
-    public static final String OPENING_BALANCE = "openingBalance";
 
     // Message keys. The three with SRS-mandated wording are checked by SrsMessageTests.
     static final String COUNTERPARTY_REQUIRED = "ledger.entry.counterparty.required";
@@ -40,22 +39,17 @@ public final class EntryValidator {
     static final String ROLE_REQUIRED = "ledger.entry.role.required";
     static final String CURRENCY_UNSUPPORTED = "ledger.entry.currency.unsupported";          // Ledger.Entry-13
     static final String DATE_FUTURE = "ledger.entry.date.future";                            // Ledger.Entry-8
-    static final String OPENING_BALANCE_CLOSED = "ledger.entry.openingBalance.closed";        // Ledger.Entry-16
 
     /** The largest amount the schema holds: amount_minor is a Postgres integer (MB-7). */
     static final long MAX_MINOR_UNITS = Integer.MAX_VALUE;
 
     private final Clock clock;
-    private final LocalDate onboardingEndsOn;
 
     /**
-     * @param onboardingEndsOn last day, inclusive, on which opening balances are accepted
-     *                         (Ledger.Entry-16), judged in the initiator's own zone.
-     *                         Null means the window is closed.
+     *
      */
-    public EntryValidator(Clock clock, LocalDate onboardingEndsOn) {
+    public EntryValidator(Clock clock) {
         this.clock = clock;
-        this.onboardingEndsOn = onboardingEndsOn;
     }
 
     public sealed interface Result {
@@ -130,11 +124,6 @@ public final class EntryValidator {
             errors.put(DATE, DATE_FUTURE);
         }
 
-        // Opening balances only during onboarding (Ledger.Entry-15, -16).
-        if (request.openingBalance() && (onboardingEndsOn == null || today.isAfter(onboardingEndsOn))) {
-            errors.put(OPENING_BALANCE, OPENING_BALANCE_CLOSED);
-        }
-
         if (!errors.isEmpty()) {
             return new Result.Invalid(Collections.unmodifiableMap(errors));
         }
@@ -144,17 +133,16 @@ public final class EntryValidator {
         boolean initiatorLends = role == EntryRequest.Role.LENDER;
         return new Result.Valid(new NewTransaction(
                 UUID.randomUUID(),                    // application-generated key (ADR-015)
-                TransactionKind.LOAN,                 // splits and opening balances are ordinary loans (T-Entry-7b)
+                TransactionKind.LOAN,                 // splits are ordinary loans (T-Entry-7b)
                 initiatorLends ? initiator.id() : other,
                 initiatorLends ? other : initiator.id(),
                 amountMinor,
                 currency,
                 date,
                 request.note() == null || request.note().isBlank() ? null : request.note().strip(),
-                initiator.id(),                       // Ledger.Entry-9
+                initiator.id(),
                 null,
                 null,
-                request.openingBalance(),
                 request.submissionKey()));
     }
 }

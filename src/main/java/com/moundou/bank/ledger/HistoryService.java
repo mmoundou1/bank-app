@@ -142,7 +142,6 @@ public class HistoryService {
                 row.status(),
                 row.declineReason(),
                 row.decidedAt(),
-                row.openingBalance(),
                 targetDirection,
                 targetDate,
                 row.id(),

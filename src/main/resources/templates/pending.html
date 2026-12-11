@@ -35,7 +35,6 @@
             th:text="#{${'item.sent.' + item.kind().dbValue() + '.' + side}(${names.get(other)}, ${amount})}">You lent Ben $20.00</strong>
     <strong th:unless="${mine}"
             th:text="#{${'item.toDecide.' + item.kind().dbValue() + '.' + side}(${names.get(item.initiatedBy())}, ${amount})}">Ama says they lent you $20.00</strong>
-    <span th:if="${item.openingBalance()}" class="hint" th:text="#{audit.openingBalance}">(opening balance)</span>
   </p>
 
   <ul class="rows">

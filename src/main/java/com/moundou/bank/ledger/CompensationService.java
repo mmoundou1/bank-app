@@ -94,7 +94,6 @@ public class CompensationService {
                                                             actorId,
                                                             null,
                                                             locked.id(),
-                                                            false,
                                                             submissionKey);
 
         if (!transactions.insertIfNew(newTransaction))

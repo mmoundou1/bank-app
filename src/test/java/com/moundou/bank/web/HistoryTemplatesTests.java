@@ -53,7 +53,7 @@ class HistoryTemplatesTests {
     static HistoryEntry entry(HistoryDirection direction, boolean recordedByYou, String note,
                               TransactionStatus status, String declineReason, Instant decidedAt) {
         return new HistoryEntry(direction, "Ama", recordedByYou, 2000, USD, LocalDate.of(2026, 10, 3),
-                note, status, declineReason, decidedAt, false, null, null, UUID.randomUUID(), HistoryEntry.UndoLink.NONE);
+                note, status, declineReason, decidedAt, null, null, UUID.randomUUID(), HistoryEntry.UndoLink.NONE);
     }
 
     @Controller
@@ -122,7 +122,7 @@ class HistoryTemplatesTests {
     @Test
     void aCorrectionQuotesTheSentenceOfWhatItUndoes() throws Exception {
         HistoryEntry correction = new HistoryEntry(CORRECTION, "Ama", false, 2000, USD, LocalDate.of(2026, 10, 10),
-                null, TransactionStatus.PENDING, null, null, false, YOU_BORROWED, LocalDate.of(2026, 9, 3), UUID.randomUUID(), HistoryEntry.UndoLink.NONE);
+                null, TransactionStatus.PENDING, null, null, YOU_BORROWED, LocalDate.of(2026, 9, 3), UUID.randomUUID(), HistoryEntry.UndoLink.NONE);
 
         String page = render(correction);
         assertThat(page)
@@ -153,20 +153,20 @@ class HistoryTemplatesTests {
     }
 
     @Test
-    void whoRecordedItTheNoteAndAnOpeningBalanceAreShown() throws Exception {  // T-Hist-6a
-        HistoryEntry opening = new HistoryEntry(YOU_BORROWED, "Ama", false, 150_000, XAF, LocalDate.of(2019, 6, 1),
-                "School fees", TransactionStatus.APPROVED, null, DECIDED, true, null, null, UUID.randomUUID(), HistoryEntry.UndoLink.NONE);
+    void whoRecordedItAndTheNoteAreShown() throws Exception {  // T-Hist-6a
+        HistoryEntry withNote = new HistoryEntry(YOU_BORROWED, "Ama", false, 150_000, XAF, LocalDate.of(2019, 6, 1),
+                "School fees", TransactionStatus.APPROVED, null, DECIDED, null, null, UUID.randomUUID(), HistoryEntry.UndoLink.NONE);
 
-        String page = render(opening, entry(YOU_LENT, true, null, TransactionStatus.PENDING, null, null));
+        String page = render(withNote, entry(YOU_LENT, true, null, TransactionStatus.PENDING, null, null));
         assertThat(page)
-                .contains("Recorded by Ama", "Recorded by you", "School fees", "Opening balance", "Jun 1, 2019");
+                .contains("Recorded by Ama", "Recorded by you", "School fees", "Jun 1, 2019");
     }
 
     @Test
     void emptyThingsAreLeftOut() throws Exception {
         String page = render(entry(YOU_LENT, true, null, TransactionStatus.PENDING, null, null));
         assertThat(page)
-                .doesNotContain("Reason:", "Opening balance", "Approved on", "No transactions yet.");
+                .doesNotContain("Reason:", "Approved on", "No transactions yet.");
     }
 
     @Test
@@ -193,7 +193,7 @@ class HistoryTemplatesTests {
 
     static HistoryEntry withUndo(HistoryEntry.UndoLink undo, UUID id) {
         return new HistoryEntry(YOU_BORROWED, "Ama", false, 2000, USD, LocalDate.of(2026, 9, 3), null,
-                TransactionStatus.APPROVED, null, DECIDED, false, null, null, id, undo);
+                TransactionStatus.APPROVED, null, DECIDED, null, null, id, undo);
     }
 
     @Test

@@ -44,12 +44,10 @@
         <!-- Line 1: who owes or paid whom, and how much (USE-3) -->
         <strong th:text="${sentence}">Ama lent you $20.00</strong><br>
 
-        <!-- Line 2: what kind of record, its date, and whether it is an opening balance -->
+        <!-- Line 2: what kind of record, and its date -->
         <span class="hint" th:text="#{${'history.kind.' + e.direction()}}">Loan</span>
         <span class="hint" aria-hidden="true">·</span>
-        <span class="hint" th:text="${@formats.date(e.transactionDate())}">Oct 3, 2026</span>
-        <span th:if="${e.openingBalance()}" class="hint" aria-hidden="true">·</span>
-        <span th:if="${e.openingBalance()}" class="hint" th:text="#{history.openingBalance}">Opening balance</span><br>
+        <span class="hint" th:text="${@formats.date(e.transactionDate())}">Oct 3, 2026</span><br>
 
         <!-- Line 3: who recorded it -->
         <span class="hint" th:text="${e.recordedByYou()} ? #{history.recordedByYou} : #{history.recordedBy(${e.otherPartyName()})}">Recorded by Ama</span><br>

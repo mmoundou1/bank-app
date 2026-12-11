@@ -92,7 +92,7 @@ class HistoryServiceIT {
     void aCorrectionOfALoanCarriesTheLoansSentenceAndDateForEachViewer() {
         LocalDate lentOn = LocalDate.of(2026, 9, 3);
         UUID lent = ledger.approve(ledger.insert(new NewTransaction(UUID.randomUUID(), TransactionKind.LOAN,
-                ama, ben, 2000, USD, lentOn, null, ama, null, null, false, UUID.randomUUID())));
+                ama, ben, 2000, USD, lentOn, null, ama, null, null, UUID.randomUUID())));
         UUID reversal = ledger.correction(lent);
 
         HistoryEntry benSees = entryFor(ben, reversal);
@@ -140,33 +140,31 @@ class HistoryServiceIT {
     @Test
     void theRowsOwnFactsAreCopiedAcross() {                                       // T-Hist-3a, T-Hist-6a
         LocalDate on = LocalDate.of(2019, 6, 1);
-        UUID opening = ledger.insert(new NewTransaction(UUID.randomUUID(), TransactionKind.LOAN,
-                ama, ben, 150_000, XAF, on, "School fees", ama, null, null, true, UUID.randomUUID()));
+        UUID pending = ledger.insert(new NewTransaction(UUID.randomUUID(), TransactionKind.LOAN,
+                ama, ben, 150_000, XAF, on, "School fees", ama, null, null, UUID.randomUUID()));
         UUID declined = ledger.decline(ledger.loan(ben, ama, 500, USD));
 
-        HistoryEntry pending = entryFor(ben, opening);
-        assertThat(pending.amountMinor()).isEqualTo(150_000);
-        assertThat(pending.currency()).isEqualTo(XAF);
-        assertThat(pending.transactionDate()).isEqualTo(on);
-        assertThat(pending.note()).isEqualTo("School fees");
-        assertThat(pending.status()).isEqualTo(TransactionStatus.PENDING);
-        assertThat(pending.decidedAt()).as("not decided yet").isNull();
-        assertThat(pending.openingBalance()).isTrue();
-        assertThat(pending.declineReason()).isNull();
+        HistoryEntry entry = entryFor(ben, pending);
+        assertThat(entry.amountMinor()).isEqualTo(150_000);
+        assertThat(entry.currency()).isEqualTo(XAF);
+        assertThat(entry.transactionDate()).isEqualTo(on);
+        assertThat(entry.note()).isEqualTo("School fees");
+        assertThat(entry.status()).isEqualTo(TransactionStatus.PENDING);
+        assertThat(entry.decidedAt()).as("not decided yet").isNull();
+        assertThat(entry.declineReason()).isNull();
 
         HistoryEntry refused = entryFor(ben, declined);
         assertThat(refused.status()).isEqualTo(TransactionStatus.DECLINED);
         assertThat(refused.declineReason()).isEqualTo("not mine");
         assertThat(refused.decidedAt()).isNotNull();
-        assertThat(refused.openingBalance()).isFalse();
     }
 
     @Test
     void cardsKeepTheNewestFirstOrderOfTheQuery() {                               // T-Hist-1a
         UUID older = ledger.insert(new NewTransaction(UUID.randomUUID(), TransactionKind.LOAN,
-                ama, ben, 100, USD, LocalDate.of(2026, 9, 1), "older", ama, null, null, false, UUID.randomUUID()));
+                ama, ben, 100, USD, LocalDate.of(2026, 9, 1), "older", ama, null, null, UUID.randomUUID()));
         UUID newer = ledger.insert(new NewTransaction(UUID.randomUUID(), TransactionKind.LOAN,
-                ben, ama, 200, USD, LocalDate.of(2026, 10, 1), "newer", ben, null, null, false, UUID.randomUUID()));
+                ben, ama, 200, USD, LocalDate.of(2026, 10, 1), "newer", ben, null, null, UUID.randomUUID()));
 
         assertThat(history.historyFor(ama)).extracting(HistoryEntry::note).containsExactly("newer", "older");
     }

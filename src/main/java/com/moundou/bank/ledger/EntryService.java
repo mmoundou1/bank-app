@@ -12,7 +12,7 @@ import java.util.*;
 import static com.moundou.bank.ledger.EntryValidator.CURRENCIES;
 
 /**
- * Records a new loan, split-the-bill entry or opening balance (SRS 3.1, UC-01,
+ * Records a new loan, split-the-bill entry (SRS 3.1, UC-01,
  * Technical Design 4 "Submit").
  *
  * One database transaction writes three rows or none:

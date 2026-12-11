@@ -100,7 +100,6 @@ class CompensationServiceIT {
             assertThat(c.currency()).isEqualTo(USD);
             assertThat(c.initiatedBy()).isEqualTo(ben);
             assertThat(c.note()).isEqualTo("Never happened");
-            assertThat(c.openingBalance()).isFalse();
         }
 
         @Test

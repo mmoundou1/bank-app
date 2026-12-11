@@ -7,7 +7,6 @@ import org.springframework.context.annotation.Configuration;
 import java.time.Clock;
 
 @Configuration(proxyBeanMethods = false)
-@EnableConfigurationProperties(LedgerProperties.class)
 class LedgerConfig {
 
     /**
@@ -20,7 +19,7 @@ class LedgerConfig {
     }
 
     @Bean
-    EntryValidator entryValidator(Clock clock, LedgerProperties properties) {
-        return new EntryValidator(clock, properties.onboardingEndsOn());
+    EntryValidator entryValidator(Clock clock) {
+        return new EntryValidator(clock);
     }
 }

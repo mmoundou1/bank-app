@@ -81,7 +81,6 @@ class SplitPreviewWebTests {
     static MockHttpServletRequestBuilder askWhileTyping(String amount) {
         return get("/transactions/new/split-preview")
                 .param("submissionKey", KEY.toString())
-                .param("openingBalance", "false")
                 .param("counterpartyId", BEN.toString())
                 .param("split", "true")
                 .param("_split", "on")

@@ -52,7 +52,7 @@ class LedgerSchemaIT {
 
     private NewTransaction loanRow(UUID creditor, UUID debtor, long amount, UUID initiatedBy) {
         return new NewTransaction(UUID.randomUUID(), TransactionKind.LOAN, creditor, debtor, amount, USD,
-                DATE, null, initiatedBy, null, null, false, UUID.randomUUID());
+                DATE, null, initiatedBy, null, null, UUID.randomUUID());
     }
 
     @Nested
@@ -136,30 +136,15 @@ class LedgerSchemaIT {
             assertRejectedBy("transaction_initiator_is_party", () -> ledger.insert(loanRow(ama, ben, 100, cho)));
         }
 
-        /** MB-7 done-when: an opening balance of any kind other than loan is rejected (INT-9). */
-        @Test
-        void onlyALoanMayBeAnOpeningBalance() {
-            UUID loan = ledger.approvedLoan(ama, ben, 5_000, USD);
-            ledger.insert(new NewTransaction(UUID.randomUUID(), TransactionKind.LOAN, ama, ben, 5_000, USD,
-                    DATE, null, ama, null, null, true, UUID.randomUUID()));   // a loan may
-
-            assertRejectedBy("transaction_opening_balance_is_loan", () -> ledger.insert(new NewTransaction(
-                    UUID.randomUUID(), TransactionKind.REPAYMENT, ben, ama, 5_000, USD,
-                    DATE, null, ben, loan, null, true, UUID.randomUUID())));
-            assertRejectedBy("transaction_opening_balance_is_loan", () -> ledger.insert(new NewTransaction(
-                    UUID.randomUUID(), TransactionKind.COMPENSATING, ben, ama, 5_000, USD,
-                    DATE, null, ben, null, loan, true, UUID.randomUUID())));
-        }
-
         @Test
         void aRepaymentMustNameItsLoanAndOnlyARepaymentMay() {
             UUID loan = ledger.approvedLoan(ama, ben, 5_000, USD);
             assertRejectedBy("transaction_repayment_settles", () -> ledger.insert(new NewTransaction(
                     UUID.randomUUID(), TransactionKind.REPAYMENT, ben, ama, 5_000, USD,
-                    DATE, null, ben, null, null, false, UUID.randomUUID())));
+                    DATE, null, ben, null, null, UUID.randomUUID())));
             assertRejectedBy("transaction_repayment_settles", () -> ledger.insert(new NewTransaction(
                     UUID.randomUUID(), TransactionKind.LOAN, ama, ben, 5_000, USD,
-                    DATE, null, ama, loan, null, false, UUID.randomUUID())));
+                    DATE, null, ama, loan, null, UUID.randomUUID())));
         }
 
         @Test
@@ -167,10 +152,10 @@ class LedgerSchemaIT {
             UUID loan = ledger.approvedLoan(ama, ben, 5_000, USD);
             assertRejectedBy("transaction_compensating_corrects", () -> ledger.insert(new NewTransaction(
                     UUID.randomUUID(), TransactionKind.COMPENSATING, ben, ama, 5_000, USD,
-                    DATE, null, ben, null, null, false, UUID.randomUUID())));
+                    DATE, null, ben, null, null, UUID.randomUUID())));
             assertRejectedBy("transaction_compensating_corrects", () -> ledger.insert(new NewTransaction(
                     UUID.randomUUID(), TransactionKind.LOAN, ama, ben, 5_000, USD,
-                    DATE, null, ama, null, loan, false, UUID.randomUUID())));
+                    DATE, null, ama, null, loan, UUID.randomUUID())));
         }
 
         @Test
@@ -215,7 +200,7 @@ class LedgerSchemaIT {
         void aReferenceToNoRowAtAllIsRejected() {
             assertRejectedBy("transaction_settles_fk", () -> ledger.insert(new NewTransaction(
                     UUID.randomUUID(), TransactionKind.REPAYMENT, ben, ama, 100, USD,
-                    DATE, null, ben, UUID.randomUUID(), null, false, UUID.randomUUID())));
+                    DATE, null, ben, UUID.randomUUID(), null, UUID.randomUUID())));
         }
     }
 
@@ -247,10 +232,10 @@ class LedgerSchemaIT {
         void aDuplicateKeyFromTheSameMemberIsRejected() {
             UUID key = UUID.randomUUID();
             ledger.insert(new NewTransaction(UUID.randomUUID(), TransactionKind.LOAN, ama, ben, 100, USD,
-                    DATE, null, ama, null, null, false, key));
+                    DATE, null, ama, null, null, key));
             assertRejectedBy("transaction_submission_key", () -> ledger.insert(new NewTransaction(
                     UUID.randomUUID(), TransactionKind.LOAN, ama, ben, 100, USD,
-                    DATE, null, ama, null, null, false, key)));
+                    DATE, null, ama, null, null, key)));
 
             // The service answers the retry with the row the first attempt created.
             assertThat(ledger.repository().findBySubmissionKey(ama, key)).isPresent();
@@ -260,9 +245,9 @@ class LedgerSchemaIT {
         void theSameKeyFromAnotherMemberIsAnotherSubmission() {
             UUID key = UUID.randomUUID();
             ledger.insert(new NewTransaction(UUID.randomUUID(), TransactionKind.LOAN, ama, ben, 100, USD,
-                    DATE, null, ama, null, null, false, key));
+                    DATE, null, ama, null, null, key));
             ledger.insert(new NewTransaction(UUID.randomUUID(), TransactionKind.LOAN, ben, cho, 100, USD,
-                    DATE, null, ben, null, null, false, key));
+                    DATE, null, ben, null, null, key));
         }
     }
 

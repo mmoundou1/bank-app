@@ -46,8 +46,7 @@
     <ul class="rows">
       <li th:each="l : ${loans}">
         <span>
-          <strong th:text="#{repayment.loan.owed(${names.get(l.creditor())}, ${@formats.amount(l.amountMinor(), l.currency())})}">You owe Ama $20.00</strong>
-          <span th:if="${l.openingBalance()}" class="hint" th:text="#{audit.openingBalance}">(opening balance)</span><br>
+          <strong th:text="#{repayment.loan.owed(${names.get(l.creditor())}, ${@formats.amount(l.amountMinor(), l.currency())})}">You owe Ama $20.00</strong><br>
           <span class="hint" th:text="#{repayment.loan.date(${@formats.date(l.transactionDate())})}">Borrowed on Sep 28, 2026</span>
           <span th:if="${l.note() != null}" class="hint" aria-hidden="true">·</span>
           <span th:if="${l.note() != null}" class="hint" th:text="${l.note()}">note</span>

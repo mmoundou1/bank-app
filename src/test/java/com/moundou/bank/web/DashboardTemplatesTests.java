@@ -273,7 +273,7 @@ class DashboardTemplatesTests {
                                     HistoryDirection targetDirection, LocalDate targetDate) {
             LedgerTransaction t = new LedgerTransaction(UUID.randomUUID(), TransactionKind.LOAN, AMA.memberId(), BEN,
                     amount, currency, LocalDate.of(2026, 10, day), null, TransactionStatus.APPROVED, null, AMA.memberId(),
-                    Instant.now(), Instant.now(), null, null, false, UUID.randomUUID());
+                    Instant.now(), Instant.now(), null, null, UUID.randomUUID());
             return new PersonRecord(t, direction, targetDirection, targetDate);
         }
 

@@ -59,7 +59,7 @@ public class TransactionRepository {
             transaction_id, kind, creditor_id, debtor_id, amount_minor, currency,
             transaction_date, note, status, decline_reason, initiated_by, created_at,
             decided_at, settles_transaction_id, corrects_transaction_id,
-            is_opening_balance, submission_key""";
+            submission_key""";
 
     private final JdbcClient jdbc;
 
@@ -69,7 +69,8 @@ public class TransactionRepository {
 
     /**
      * Inserts a pending transaction. Status, created_at and decided_at take their
-     * database defaults (pending, now(), null).
+     * database defaults (pending, now(), null). So does is_opening_balance (false)
+     * until V4 drops it (CR-22, MB-47).
      *
      * A retried submission violates {@code transaction_submission_key}; the entry
      * service (MB-11) catches that and returns {@link #findBySubmissionKey}'s row as a
@@ -80,11 +81,11 @@ public class TransactionRepository {
                 INSERT INTO transaction (
                     transaction_id, kind, creditor_id, debtor_id, amount_minor, currency,
                     transaction_date, note, initiated_by, settles_transaction_id,
-                    corrects_transaction_id, is_opening_balance, submission_key)
+                    corrects_transaction_id, submission_key)
                 VALUES (
                     :id, :kind, :creditor, :debtor, :amount, :currency,
                     :date, :note, :initiatedBy, :settles,
-                    :corrects, :opening, :submissionKey)
+                    :corrects, :submissionKey)
                 """)
                 .param("id", t.id())
                 .param("kind", t.kind().dbValue())
@@ -97,7 +98,6 @@ public class TransactionRepository {
                 .param("initiatedBy", t.initiatedBy())
                 .param("settles", t.settlesTransactionId())
                 .param("corrects", t.correctsTransactionId())
-                .param("opening", t.openingBalance())
                 .param("submissionKey", t.submissionKey())
                 .update();
     }
@@ -120,11 +120,11 @@ public class TransactionRepository {
                 INSERT INTO transaction (
                     transaction_id, kind, creditor_id, debtor_id, amount_minor, currency,
                     transaction_date, note, initiated_by, settles_transaction_id,
-                    corrects_transaction_id, is_opening_balance, submission_key)
+                    corrects_transaction_id, submission_key)
                 VALUES (
                     :id, :kind, :creditor, :debtor, :amount, :currency,
                     :date, :note, :initiatedBy, :settles,
-                    :corrects, :opening, :submissionKey)
+                    :corrects, :submissionKey)
                 ON CONFLICT ON CONSTRAINT transaction_submission_key DO NOTHING
                 """)
                 .param("id", t.id())
@@ -138,7 +138,6 @@ public class TransactionRepository {
                 .param("initiatedBy", t.initiatedBy())
                 .param("settles", t.settlesTransactionId())
                 .param("corrects", t.correctsTransactionId())
-                .param("opening", t.openingBalance())
                 .param("submissionKey", t.submissionKey())
                 .update();
         return inserted == 1;
@@ -498,7 +497,6 @@ public class TransactionRepository {
                 toInstant(rs.getObject("decided_at", OffsetDateTime.class)),
                 rs.getObject("settles_transaction_id", UUID.class),
                 rs.getObject("corrects_transaction_id", UUID.class),
-                rs.getBoolean("is_opening_balance"),
                 rs.getObject("submission_key", UUID.class));
     }
 

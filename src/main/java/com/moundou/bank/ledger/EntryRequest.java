@@ -15,7 +15,6 @@ import java.util.UUID;
  * @param date            the transaction date; null means "today" in the initiator's zone
  * @param note            optional free text
  * @param split           split-the-bill mode (Ledger.Entry-7)
- * @param openingBalance  a debt from before launch, only during onboarding (Ledger.Entry-15)
  * @param submissionKey   generated when the form was rendered; the same key on a retry
  *                        (Technical Design D1, Ledger.Entry-14)
  */
@@ -27,7 +26,6 @@ public record EntryRequest(
         LocalDate date,
         String note,
         boolean split,
-        boolean openingBalance,
         UUID submissionKey) {
 
     /** The initiator's side of a loan. There is deliberately no interest field (Ledger.Entry-10). */

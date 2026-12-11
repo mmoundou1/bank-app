@@ -371,8 +371,7 @@ class ThymeleafAlertEmailsTests {
                     declineReason, initiatedBy, Instant.parse("2026-09-01T10:00:00Z"),
                     status == PENDING ? null : Instant.parse("2026-09-02T10:00:00Z"),
                     kind == REPAYMENT ? UUID.randomUUID() : null,
-                    kind == COMPENSATING ? UUID.randomUUID() : null,
-                    false, UUID.randomUUID());
+                    kind == COMPENSATING ? UUID.randomUUID() : null, UUID.randomUUID());
         }
     }
 }

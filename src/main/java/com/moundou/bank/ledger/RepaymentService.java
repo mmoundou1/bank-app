@@ -167,7 +167,6 @@ public class RepaymentService {
                 actorId,
                 loanID,
                 null,
-                false,
                 repaymentRequest.submissionKey());
 
         if (!transactions.insertIfNew(repayment)) {

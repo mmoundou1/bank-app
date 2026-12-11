@@ -24,8 +24,7 @@
     <li th:each="t : ${toDecide}"
         th:with="side=${t.creditor() == me ? 'creditor' : 'debtor'}">
       <span>
-        <strong th:text="#{${'item.toDecide.' + t.kind().dbValue() + '.' + side}(${names.get(t.initiatedBy())}, ${@formats.amount(t.amountMinor(), t.currency())})}">Ama says they lent you $20.00</strong>
-        <span th:if="${t.openingBalance()}" class="hint" th:text="#{audit.openingBalance}">(opening balance)</span><br>
+        <strong th:text="#{${'item.toDecide.' + t.kind().dbValue() + '.' + side}(${names.get(t.initiatedBy())}, ${@formats.amount(t.amountMinor(), t.currency())})}">Ama says they lent you $20.00</strong><br>
         <span class="hint" th:text="${@formats.date(t.transactionDate())}">Sep 28, 2026</span>
         <span th:if="${t.note() != null}" class="hint" aria-hidden="true">·</span>
         <span th:if="${t.note() != null}" class="hint" th:text="${t.note()}">note</span>

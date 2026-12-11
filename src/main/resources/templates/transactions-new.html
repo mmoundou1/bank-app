@@ -34,8 +34,6 @@
           th:attr="hx-get=@{/transactions/new/split-preview}"
           hx-trigger="load, input delay:500ms, change" hx-target="#split-preview" hx-swap="outerHTML">
         <input type="hidden" name="submissionKey" th:value="${submissionKey}">
-        <!-- Opening balances (Ledger.Entry-15) are not offered on this form yet -->
-        <input type="hidden" name="openingBalance" value="false">
 
         <!-- Who: Ledger.Entry-1, -3 -->
         <label for="counterpartyId" th:text="#{entry.counterparty.label}">With whom</label>
@@ -90,8 +88,6 @@
         <label for="note" th:text="#{entry.note.label}">Note</label>
         <input id="note" name="note" type="text" maxlength="200" autocomplete="off" th:value="${entry?.note()}">
         <p class="hint" th:text="#{entry.note.hint}">Optional</p>
-
-        <p th:if="${errors?.containsKey('openingBalance')}" class="error" th:text="#{${errors['openingBalance']}}">Error</p>
 
         <p><button type="submit" th:text="#{entry.submit}">Send for approval</button></p>
     </form>
