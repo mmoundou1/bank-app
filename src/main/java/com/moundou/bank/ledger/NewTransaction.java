@@ -29,7 +29,6 @@ public record NewTransaction(
         UUID initiatedBy,
         UUID settlesTransactionId,
         UUID correctsTransactionId,
-        boolean openingBalance,
         UUID submissionKey) {
 
     public NewTransaction {

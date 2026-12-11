@@ -130,11 +130,6 @@ public final class EntryValidator {
             errors.put(DATE, DATE_FUTURE);
         }
 
-        // Opening balances only during onboarding (Ledger.Entry-15, -16).
-        if (request.openingBalance() && (onboardingEndsOn == null || today.isAfter(onboardingEndsOn))) {
-            errors.put(OPENING_BALANCE, OPENING_BALANCE_CLOSED);
-        }
-
         if (!errors.isEmpty()) {
             return new Result.Invalid(Collections.unmodifiableMap(errors));
         }
@@ -154,7 +149,6 @@ public final class EntryValidator {
                 initiator.id(),                       // Ledger.Entry-9
                 null,
                 null,
-                request.openingBalance(),
                 request.submissionKey()));
     }
 }
