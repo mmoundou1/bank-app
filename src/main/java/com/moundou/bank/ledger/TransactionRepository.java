@@ -69,8 +69,7 @@ public class TransactionRepository {
 
     /**
      * Inserts a pending transaction. Status, created_at and decided_at take their
-     * database defaults (pending, now(), null). So does is_opening_balance (false)
-     * until V4 drops it (CR-22, MB-47).
+     * database defaults (pending, now(), null).
      *
      * A retried submission violates {@code transaction_submission_key}; the entry
      * service (MB-11) catches that and returns {@link #findBySubmissionKey}'s row as a
