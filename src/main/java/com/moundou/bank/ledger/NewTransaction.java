@@ -13,7 +13,7 @@ import java.util.UUID;
  * retried POST carries the same key (Technical Design D1, Ledger.Entry-14).
  *
  * This record only carries data. The rules about what may be recorded (validation,
- * the onboarding window, eligibility of a loan for repayment) belong to the ledger
+ * eligibility of a loan for repayment) belong to the ledger
  * services of MB-11, MB-13 and MB-14; the rules that must hold whatever the code does
  * are constraints in the schema.
  */

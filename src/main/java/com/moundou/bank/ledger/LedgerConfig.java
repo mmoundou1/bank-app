@@ -1,5 +1,6 @@
 package com.moundou.bank.ledger;
 
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -17,4 +18,8 @@ class LedgerConfig {
         return Clock.systemUTC();
     }
 
+    @Bean
+    EntryValidator entryValidator(Clock clock) {
+        return new EntryValidator(clock);
+    }
 }

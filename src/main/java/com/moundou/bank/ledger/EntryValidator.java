@@ -133,7 +133,7 @@ public final class EntryValidator {
         boolean initiatorLends = role == EntryRequest.Role.LENDER;
         return new Result.Valid(new NewTransaction(
                 UUID.randomUUID(),                    // application-generated key (ADR-015)
-                TransactionKind.LOAN,                 // splits and opening balances are ordinary loans (T-Entry-7b)
+                TransactionKind.LOAN,                 // splits are ordinary loans (T-Entry-7b)
                 initiatorLends ? initiator.id() : other,
                 initiatorLends ? other : initiator.id(),
                 amountMinor,
