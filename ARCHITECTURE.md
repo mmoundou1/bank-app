@@ -216,22 +216,27 @@ checked are in Confluence's [Testing guide](https://moundou.atlassian.net/wiki/s
 
 | Story | Status | Code |
 |---|---|---|
-| MB-7 Schema and migrations | Done | `db/migration/V1`, `TransactionRepository`, `ops/StartupMigration` |
-| MB-9 Sign-in | In progress (awaiting a check that sessions survive redeploys) | `identity/GoogleSignIn`, `SignInService`, `web/SecurityConfig`, `SignInController` |
-| MB-10 Roles and profile | In progress (awaiting a check on the live site) | `identity/AdminService`, `ProfileService`, `MemberAdministration`, `ledger/AuditService`, `web/AdminController`, `ProfileController` |
-| MB-11 Transaction entry | In progress (screen built; follow-ups in section 7) | `ledger/EntryService`, `EntryValidator`, `Amounts`, `EntryRequest`; `web/EntryController`, `templates/transactions-new.html`; `identity/MemberDirectory.counterpartiesFor` |
+| MB-7 Schema and migrations | Done | `db/migration/V1` to `V4`, `TransactionRepository`, `ops/StartupMigration` |
+| MB-8 Repository, build and CI | Done | `.github/workflows/ci.yml` (both suites on every pull request and push to `main`; Render deploys only after they pass), `Dockerfile`, `TemplateTextTests` and `PseudoLocaleTests` (T-I18N-1a), `LedgerSchemaIT` (T-Sec-4a, T-Int-1a), `ZeroSumPropertyIT` (T-Int-7a) |
+| MB-9 Sign-in | Done (checked live 2026-12-09: a session survived several redeploys) | `identity/GoogleSignIn`, `SignInService`, `web/SecurityConfig`, `SignInController` |
+| MB-10 Roles and profile | Done (checked live 2026-12-09) | `identity/AdminService`, `ProfileService`, `MemberAdministration`, `ledger/AuditService`, `web/AdminController`, `ProfileController` |
+| MB-50 Reactivating a member (CR-24) | Done (PR #45) | `AdminService.reactivate` returns `ReactivateOutcome` (`CanSignIn`, `CantSignIn`, asked of `AllowList.contains`); `MemberAdministration.reactivate`; the Reactivate button in `admin.html`. Tested in `RolesAndProfileIT` and `RolesAndProfileWebTests` (T-Roles-13a to -13d). |
+| MB-11 Transaction entry | Done (2026-12-09; split preview PR #40, form tests PR #41; section 7) | `ledger/EntryService`, `EntryValidator`, `Amounts`, `EntryRequest`; `web/EntryController`, `templates/transactions-new.html`; `identity/MemberDirectory.counterpartiesFor` |
 | MB-12 Approval | Done | `TransactionStateMachine`, `DualConfirmationService`, `DualConfirmationController`; templates `pending.html`, `queue.html`; queries in `TransactionRepository` (queues, `loanLifecycle`, `hasApprovedCorrection`). Queue, view, decline, cancel (with its alert, CR-18), and approving loans, repayments and corrections. Tested in `DualConfirmationServiceIT`, `DualConfirmationWebTests`, `TransactionStateMachineTests`, `ApprovalQueriesIT`. |
 | MB-13 Repayment | Done (PR #28) | `RepaymentService`, `RepaymentController`; template `repayments-new.html`; query `TransactionRepository.outstandingLoansOwedBy`; `Formats.plainAmount` pre-fills the amount. Approval is MB-12's. Tested in `RepaymentServiceIT`, `RepaymentQueriesIT`, `RepaymentLockIT`, `RepaymentWebTests`, `RepaymentTemplatesTests`. |
 | MB-14 History and corrections | Done (PRs #29, #30) | History: `HistoryService`, `HistoryEntry`, `HistoryDirection`, `HistoryController`, `history.html`; queries `historyFor`, `MemberDirectory.displayNames`; `Formats.dateTimeIn`. Undoing a record: `UndoRules`, `CompensationService`, `CompensationController`, `undo.html`; query `relatedTo`. Approving a correction is MB-12's, which also refuses a correction of a correction. Tested in `HistoryServiceIT`, `HistoryQueriesIT`, `HistoryWebTests`, `HistoryTemplatesTests`, `UndoRulesTests`, `UndoQueriesIT`, `CompensationServiceIT`, `CompensationWebTests`. |
-| MB-15, MB-17 Dashboard and counterparties | To do | `ledger` queries over the `member_net` and `pair_net` views (already in `V1`); `home.html` |
+| MB-15, MB-17 Dashboard and counterparties | Done (PR #38) | `DashboardService`, `BalanceQueries`, `ViewerSide`, `NetPositionCache`, `RepaymentRules` (MB-44); `DashboardController`, `OfflineHandler`; templates `home.html`, `people.html`, `person.html`, `offline.html`; History's `?with={id}` (`historyWith`, `historyBetween`). Design and decisions: the Dashboard feature page (Confluence 30572588). Tested in `ViewerSideTests`, `NetPositionCacheTests`, `BalanceQueriesIT`, `DashboardServiceIT`, `DashboardWebTests`, `DashboardTemplatesTests`, `DashboardOfflineIT` (CI only: it stops a Postgres container), and the History tests. |
 | MB-18, MB-19 Alerts | Done (PR #31; checked live 2026-11-12) | Everything in `notification` above, plus `templates/email/` and `MemberDirectory.emailOf`. Configured on Render with `BREVO_API_KEY` (an API key, `xkeysib-…`, restricted to transactional email) and `ALERT_SENDER_EMAIL`. Design: Technical Design §7. Tested in `AlertRulesTests`, `RetryPolicyTests`, `NotificationRepositoryIT`, `OutboxWorkerIT`, `ThymeleafAlertEmailsTests`, `BrevoEmailGatewayTests`, `OutboxScheduleTests`. |
-| MB-6 Hosting | Partly done | Render, Neon and Google are live. Email provider chosen: Brevo (MB-18). Still to do: keep-alive scheduler (until then, alert retries wait while the free instance sleeps; Technical Design §7), switching to Neon's direct endpoint |
+| MB-44 Deactivated approvers (CR-21) | Done (PR #36) | `RepaymentRules` (shared by the repayment form, its submit and Home's Repay link) and `UndoRules`' fourth question. Tested in `RepaymentRulesTests`, `UndoRulesTests` and the repayment and undo ITs. |
+| MB-47 Opening balances removed (CR-22) | Done (PRs #43, #44) | Two deploys: #43 stopped reading and writing the column, #44 added `V4__retire_opening_balance.sql`, which drops it. `LedgerSchemaIT` checks it is gone. |
+| MB-45 Sessions during an outage | Done (PR #39) | `web/SessionConfig`, `OutageTolerantSessionRepository`, `OfflineErrorViews`; ADR-017. Tested in `OutageTolerantSessionRepositoryTests`, `OfflineErrorViewsTests`, `SignInPersistenceIT`, and `DashboardOfflineIT` (its acceptance). |
+| MB-6 Hosting | Done (PR #34, 2026-12-04) | Render, Neon, Google and Brevo are live. Keep-alive (CR-19, ADR-016, amended by CR-23): cron-job.org and a GitHub Actions job each ping `/healthz` every 10 minutes (GitHub starts its runs hours late, so cron-job.org carries it), `/healthz` never touches the database, and `OutboxScheduler` wakes the worker only at startup, on the Doorbell after a commit, and at the next due time, so Neon can sleep. `DATABASE_URL` uses Neon's direct endpoint. Still to watch: Neon CU-hours (PERF-5). |
 
 
 
 ---
 
-## 7. MB-11: how the entry screen works, and what is left
+## 7. MB-11: how the entry screen works
 
 The screen follows section 2 exactly. `EntryController` reads the form into an
 `EntryRequest` (every input's `name` in the template matches a field of the record)
@@ -259,13 +264,13 @@ Decisions worth knowing (recorded on MB-11 in Jira, 2026-10-03):
 `EntryWebTests` covers all of the above; each test was checked by breaking the
 controller or template on purpose.
 
-**Still to do for MB-11:**
+**Finished after the screen (2026-12-09):**
 
 | Piece | Where |
 |---|---|
-| `GET /transactions/new/split-preview`: "Ben will owe you $12.51" while typing a split (UI-7) | `EntryController`; uses `EntryValidator.splitObligation`; htmx, new for this project |
-| ~~The initiator's pending list~~ | Done with MB-15: Home's "Sent by you, waiting" |
-| USE-1: an entry in under 30 seconds on a real phone | Manual check after deploy |
+| `GET /transactions/new/split-preview`: "Ben's half: $12.51" while typing a split (UI-7), hidden until a person is picked | `EntryController`, `EntryService.splitPreview`; htmx (PR #40) |
+| The initiator's pending list | Home's "Sent by you, waiting" (MB-15) |
+| USE-1: an entry in under 30 seconds on a real phone | Checked live: about 12 s |
 
 ---
 
