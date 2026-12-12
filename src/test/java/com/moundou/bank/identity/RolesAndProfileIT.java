@@ -144,6 +144,28 @@ class RolesAndProfileIT {
         assertThat(listed("ben@example.com")).as("deactivating is not removing access").isTrue();
     }
 
+    // ---- reactivation (Auth.Roles-13): the repository; the service tests come with MB-50
+
+    @Test
+    void reactivatingChangesTheStatusAndNothingElse() {
+        UUID second = member("Second", Role.FAMILY_ADMINISTRATOR);
+        jdbc.sql("DELETE FROM allowed_email WHERE email = 'second@example.com'").update();
+        administration.deactivate(second);
+
+        assertThat(administration.reactivate(second)).isTrue();
+        MemberAdministration.MemberSummary back = administration.findById(second).orElseThrow();
+        assertThat(back.active()).isTrue();
+        assertThat(back.role()).as("the role it had").isEqualTo(Role.FAMILY_ADMINISTRATOR);
+        assertThat(listed("second@example.com")).as("the allow-list is not touched").isFalse();
+    }
+
+    @Test
+    void reactivatingSomeoneActiveChangesNothing() {
+        assertThat(administration.reactivate(ben)).isFalse();
+        assertThat(active(ben)).isTrue();
+        assertThat(administration.reactivate(UUID.randomUUID())).as("nobody by that id").isFalse();
+    }
+
     @Test
     void aDeactivatedMemberCannotBeChosenAsACounterparty() {   // T-Roles-4a, through MB-11's service
         admin.deactivate(boss, ben);
