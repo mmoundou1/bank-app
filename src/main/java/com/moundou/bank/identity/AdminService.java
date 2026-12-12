@@ -24,13 +24,22 @@ public class AdminService {
     static final String INVALID_EMAIL = "admin.allowList.invalidEmail";
     static final String LAST_ADMINISTRATOR = "admin.lastAdministrator";   // Auth.Roles-12 (SRS wording)
 
+    public sealed interface ReactivateOutcome {
+        record CanSignIn() implements ReactivateOutcome {}
+        record CantSignIn() implements ReactivateOutcome {}
+    }
+
     public record Overview(List<MemberAdministration.MemberSummary> members,
                            List<MemberAdministration.AllowedEmail> allowList) { }
 
     private final MemberAdministration administration;
+    private final MemberAccount accounts;
+    private final MemberDirectory members;
 
-    public AdminService(MemberAdministration administration) {
+    public AdminService(MemberAdministration administration, MemberDirectory members, MemberAccount accounts) {
         this.administration = administration;
+        this.members = members;
+        this.accounts = accounts;
     }
 
     @Transactional(readOnly = true)
@@ -88,6 +97,30 @@ public class AdminService {
             throw new AdminRuleException(LAST_ADMINISTRATOR);
         }
         administration.deactivate(memberId);
+    }
+
+    /**
+     * Reactivate a member.
+     * @param actorId
+     * @param memberId
+     * @return ReactivateOutcome - A sealed interface telling the caller whether the reactivated account can or can't
+     * sign in.
+     */
+    public ReactivateOutcome reactivate(UUID actorId, UUID memberId) {
+
+        requireAdministrator(actorId, "reactivate members");
+        MemberAdministration.MemberSummary memberSummary = administration
+                        .findById(memberId).orElseThrow(() -> new NotPermittedException(memberId, "is not a member"));
+        List<MemberAdministration.AllowedEmail> allowedList = administration.listAllowed();
+        List<String> emailStrings = allowedList.stream()
+                .map(MemberAdministration.AllowedEmail::email)
+                .toList();
+
+        if(!emailStrings.contains(memberSummary.email()))
+            return new ReactivateOutcome.CantSignIn();
+
+        return new ReactivateOutcome.CanSignIn();
+
     }
 
     /** Throws unless the actor is, right now, an active family administrator (Auth.Roles-5). */

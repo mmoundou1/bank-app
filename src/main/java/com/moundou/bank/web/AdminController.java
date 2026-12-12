@@ -74,7 +74,7 @@ class AdminController {
         }
         return "redirect:/admin";
     }
-
+    
     @GetMapping("/admin/audit")
     String audit(@AuthenticationPrincipal SignedInMember me, @RequestParam(required = false) UUID a,
                  @RequestParam(required = false) UUID b, Model model, RedirectAttributes redirect) {
