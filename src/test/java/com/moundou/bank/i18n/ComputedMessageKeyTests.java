@@ -50,6 +50,11 @@ class ComputedMessageKeyTests {
         for (TransactionStatus status : TransactionStatus.values()) {
             keys.add("history.status." + status.dbValue());
         }
+        // error.html: 403, 404, or anything else
+        for (String kind : List.of("403", "404", "other")) {
+            keys.add("error." + kind + ".title");
+            keys.add("error." + kind + ".explain");
+        }
         assertThat(keys).allSatisfy(key -> assertThat(bundle).as(key).containsKey(key));
     }
 }
