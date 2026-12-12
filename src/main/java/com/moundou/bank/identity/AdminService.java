@@ -33,13 +33,9 @@ public class AdminService {
                            List<MemberAdministration.AllowedEmail> allowList) { }
 
     private final MemberAdministration administration;
-    private final MemberAccount accounts;
-    private final MemberDirectory members;
 
-    public AdminService(MemberAdministration administration, MemberDirectory members, MemberAccount accounts) {
+    public AdminService(MemberAdministration administration) {
         this.administration = administration;
-        this.members = members;
-        this.accounts = accounts;
     }
 
     @Transactional(readOnly = true)
