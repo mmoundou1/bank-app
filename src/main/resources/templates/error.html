@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en" th:lang="${#locale.language}">
+<!--/* The error page, in place of Spring Boot's English "Whitelabel Error Page" (I18N-1,
+  ADR-014; found by PseudoLocaleIT, T-I18N-1a). Spring Boot renders it for any request
+  that fails outside a controller's own handling: a 403 from NotPermittedException or
+  from security, a 404, a 500. A database outage gets the offline page instead
+  (OfflineErrorViews, OfflineHandler).
+
+  It never shows the error, its exception or the path (SEC-5). A 403 says the same for
+  "not yours" and "doesn't exist", as the 403 itself does.
+
+  Model (Spring Boot's BasicErrorController):
+    status  Integer  the HTTP status
+*/-->
+<head th:replace="~{layout :: head('error.pageTitle')}"><title>Something went wrong</title></head>
+<body>
+<nav th:replace="~{layout :: nav}"></nav>
+<main th:with="kind=${status == 403 or status == 404 ? status : 'other'}">
+  <h1 th:text="#{${'error.' + kind + '.title'}}">Something went wrong</h1>
+  <p th:text="#{${'error.' + kind + '.explain'}}">The app couldn't finish that. Try again in a few minutes.</p>
+  <p><a th:href="@{/}" th:text="#{error.home}">Back to Home</a></p>
+</main>
+</body>
+</html>

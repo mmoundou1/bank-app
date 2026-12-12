@@ -23,7 +23,7 @@
             th:with="code=${'' + line.currency()},
                      startsCurrency=${it.index == 0 or '' + lines[it.index - 1].currency() != '' + line.currency()},
                      amount=${@formats.amount(line.balanceMinor() < 0 ? -line.balanceMinor() : line.balanceMinor(), line.currency())}">
-    <h2 th:if="${startsCurrency}" th:text="${code}">USD</h2>
+    <h2 th:if="${startsCurrency}" th:text="#{${'entry.currency.' + code}}">US dollars (USD)</h2>
     <p class="person-line" th:classappend="${line.balanceMinor() == 0} ? 'muted'">
       <a th:href="@{/people/{id}(id=${line.otherId()})}">
         <span th:if="${line.balanceMinor() > 0}" th:text="#{people.owesYou(${line.otherName()}, ${amount})}">Ben owes you $30.00</span>

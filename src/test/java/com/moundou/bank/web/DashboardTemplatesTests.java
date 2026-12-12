@@ -242,13 +242,13 @@ class DashboardTemplatesTests {
             String page = render("people");
 
             assertThat(page).containsSubsequence(
-                    "EUR", "You owe Dan €15.00",
-                    "USD", "Ben owes you $30.00", "You and Eve are even",
-                    "XAF", "Chloé owes you FCFA10,000", "Frank owes you FCFA5,000", "· deactivated");
+                    "Euros (EUR)", "You owe Dan €15.00",
+                    "US dollars (USD)", "Ben owes you $30.00", "You and Eve are even",
+                    "CFA francs (XAF)", "Chloé owes you FCFA10,000", "Frank owes you FCFA5,000", "· deactivated");
             assertThat(page).contains("/people/" + DAN, "/people/" + BEN, "/people/" + EVE, "/people/" + FRANK);
             assertThat(elementWith(page, "muted", "You and Eve are even")).contains("muted");
             assertThat(elementWith(page, "person-line", "Ben owes you")).doesNotContain("muted");
-            assertThat(page.split(">USD<", -1)).as("one heading per currency").hasSize(2);
+            assertThat(page.split(java.util.regex.Pattern.quote(">US dollars (USD)<"), -1)).as("one heading per currency").hasSize(2);
         }
 
         @Test

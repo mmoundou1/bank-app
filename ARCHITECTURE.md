@@ -217,7 +217,7 @@ checked are in Confluence's [Testing guide](https://moundou.atlassian.net/wiki/s
 | Story | Status | Code |
 |---|---|---|
 | MB-7 Schema and migrations | Done | `db/migration/V1` to `V4`, `TransactionRepository`, `ops/StartupMigration` |
-| MB-8 Repository, build and CI | Done | `.github/workflows/ci.yml` (both suites on every pull request and push to `main`; Render deploys only after they pass), `Dockerfile`, `TemplateTextTests` and `PseudoLocaleTests` (T-I18N-1a), `LedgerSchemaIT` (T-Sec-4a, T-Int-1a), `ZeroSumPropertyIT` (T-Int-7a) |
+| MB-8 Repository, build and CI | Done | `.github/workflows/ci.yml` (both suites on every pull request and push to `main`; Render deploys only after they pass), `Dockerfile`, `TemplateTextTests` and `PseudoLocaleIT` (T-I18N-1a), `LedgerSchemaIT` (T-Sec-4a, T-Int-1a), `ZeroSumPropertyIT` (T-Int-7a) |
 | MB-9 Sign-in | Done (checked live 2026-12-09: a session survived several redeploys) | `identity/GoogleSignIn`, `SignInService`, `web/SecurityConfig`, `SignInController` |
 | MB-10 Roles and profile | Done (checked live 2026-12-09) | `identity/AdminService`, `ProfileService`, `MemberAdministration`, `ledger/AuditService`, `web/AdminController`, `ProfileController` |
 | MB-50 Reactivating a member (CR-24) | Done (PR #45) | `AdminService.reactivate` returns `ReactivateOutcome` (`CanSignIn`, `CantSignIn`, asked of `AllowList.contains`); `MemberAdministration.reactivate`; the Reactivate button in `admin.html`. Tested in `RolesAndProfileIT` and `RolesAndProfileWebTests` (T-Roles-13a to -13d). |
