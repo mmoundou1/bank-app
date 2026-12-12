@@ -108,10 +108,10 @@ public class AdminService {
     public ReactivateOutcome reactivate(UUID actorId, UUID memberId) {
 
         requireAdministrator(actorId, "reactivate members");
+        administration.reactivate(memberId);
 
-        boolean result = administration.reactivate(memberId);
-
-        MemberAdministration.MemberSummary memberSummary = administration.findById(memberId).orElseThrow();
+        MemberAdministration.MemberSummary memberSummary = administration.findById(memberId).orElseThrow(); /*The screen
+                                                                                            only offers real members */
 
         if(!allowList.contains(memberSummary.email()))
             return new ReactivateOutcome.CantSignIn();

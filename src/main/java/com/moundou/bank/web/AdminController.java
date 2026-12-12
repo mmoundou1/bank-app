@@ -75,6 +75,23 @@ class AdminController {
         return "redirect:/admin";
     }
 
+    @PostMapping("/admin/members/{id}/reactivate")
+    String reactivate(@AuthenticationPrincipal SignedInMember me, @PathVariable UUID id,
+                                            @RequestParam(defaultValue = "") String name, RedirectAttributes redirect) {
+
+        switch(admin.reactivate(me.memberId(), id)) {
+            case AdminService.ReactivateOutcome.CanSignIn canSignIn -> {
+                flash(redirect, "admin.members.reactivated", name);
+            }
+            case AdminService.ReactivateOutcome.CantSignIn cantSignIn -> {
+                flash(redirect, "admin.members.reactivatedCantSignIn", name);
+            }
+        }
+
+        return "redirect:/admin";
+
+    }
+
     @GetMapping("/admin/audit")
     String audit(@AuthenticationPrincipal SignedInMember me, @RequestParam(required = false) UUID a,
                  @RequestParam(required = false) UUID b, Model model, RedirectAttributes redirect) {
