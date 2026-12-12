@@ -99,7 +99,10 @@ class RolesAndProfileWebTests {
         mvc.perform(post("/admin/members/" + UUID.randomUUID() + "/deactivate").with(oidcLogin().oidcUser(MEMBER)).with(csrf()))
                 .andExpect(status().isForbidden());
         verify(admin, never()).allow(any(), anyString());
+        mvc.perform(post("/admin/members/" + UUID.randomUUID() + "/reactivate").with(oidcLogin().oidcUser(MEMBER)).with(csrf()))
+                .andExpect(status().isForbidden());
         verify(admin, never()).deactivate(any(), any());
+        verify(admin, never()).reactivate(any(), any());
     }
 
     @Test
@@ -120,6 +123,45 @@ class RolesAndProfileWebTests {
                         containsString("Family administration"), containsString("ama@example.com"),
                         containsString("Added by Boss"), containsString("Family administrator"),
                         containsString("Deactivated"), containsString("(you)"))));
+    }
+
+    @Test
+    void eachMemberOffersTheSwitchThatFitsTheirStatus() throws Exception {   // Auth.Roles-3, -13
+        when(admin.overview(ADMIN_ID)).thenReturn(new AdminService.Overview(
+                List.of(summary(ADMIN_ID, "Boss", Role.FAMILY_ADMINISTRATOR, true), summary(MEMBER_ID, "Ama", Role.FAMILY_MEMBER, false)),
+                List.of()));
+
+        mvc.perform(get("/admin").with(oidcLogin().oidcUser(ADMIN)))
+                .andExpect(content().string(allOf(
+                        containsString("/admin/members/" + ADMIN_ID + "/deactivate"),
+                        not(containsString("/admin/members/" + ADMIN_ID + "/reactivate")),
+                        containsString("/admin/members/" + MEMBER_ID + "/reactivate"),
+                        not(containsString("/admin/members/" + MEMBER_ID + "/deactivate")),
+                        containsString(">Reactivate<"))));
+    }
+
+    @Test
+    void reactivatingSaysWhetherTheyCanSignIn() throws Exception {   // T-Roles-13d, web half
+        when(admin.reactivate(ADMIN_ID, MEMBER_ID)).thenReturn(new AdminService.ReactivateOutcome.CanSignIn());
+        mvc.perform(post("/admin/members/" + MEMBER_ID + "/reactivate").param("name", "Ama")
+                        .with(oidcLogin().oidcUser(ADMIN)).with(csrf()))
+                .andExpect(redirectedUrl("/admin"))
+                .andExpect(flash().attribute("messageKey", "admin.members.reactivated"))
+                .andExpect(flash().attribute("messageArg", "Ama"));
+
+        when(admin.reactivate(ADMIN_ID, MEMBER_ID)).thenReturn(new AdminService.ReactivateOutcome.CantSignIn());
+        mvc.perform(post("/admin/members/" + MEMBER_ID + "/reactivate").param("name", "Ama")
+                        .with(oidcLogin().oidcUser(ADMIN)).with(csrf()))
+                .andExpect(flash().attribute("messageKey", "admin.members.reactivatedCantSignIn"));
+    }
+
+    @Test
+    void theAllowListWarningReadsAsTheSrsSays() throws Exception {   // T-Roles-13d, the words
+        when(admin.overview(ADMIN_ID)).thenReturn(new AdminService.Overview(List.of(), List.of()));
+        mvc.perform(get("/admin").flashAttr("messageKey", "admin.members.reactivatedCantSignIn").flashAttr("messageArg", "Ama")
+                        .with(oidcLogin().oidcUser(ADMIN)))
+                .andExpect(content().string(containsString(
+                        "This member is active again but can&#39;t sign in until their email address is added to the allow-list.")));
     }
 
     // ---- actions act as the signed-in administrator ---------------------------------

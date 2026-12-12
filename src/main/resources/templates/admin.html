@@ -46,6 +46,11 @@
         <input type="hidden" name="name" th:value="${m.displayName()}">
         <button type="submit" th:text="#{admin.members.deactivate}">Deactivate</button>
       </form>
+      <!-- Auth.Roles-13: the allow-list is a separate switch, above -->
+      <form th:unless="${m.active()}" th:action="@{/admin/members/{id}/reactivate(id=${m.id()})}" method="post">
+        <input type="hidden" name="name" th:value="${m.displayName()}">
+        <button type="submit" th:text="#{admin.members.reactivate}">Reactivate</button>
+      </form>
     </li>
   </ul>
 

@@ -52,6 +52,15 @@ public class MemberAdministration {
                 .param("id", id).update() == 1;
     }
 
+    /**
+     * Sets the member active again (Auth.Roles-13). Their role and the allow-list are not
+     * touched. Returns false if they already were active, or do not exist.
+     */
+    public boolean reactivate(UUID id) {
+        return jdbc.sql("UPDATE member SET status = 'active' WHERE member_id = :id AND status = 'deactivated'")
+                .param("id", id).update() == 1;
+    }
+
     public void updateProfile(UUID id, String displayName, ZoneId timeZone) {
         jdbc.sql("UPDATE member SET display_name = :name, time_zone = :zone WHERE member_id = :id")
                 .param("name", displayName).param("zone", timeZone.getId()).param("id", id).update();

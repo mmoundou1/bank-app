@@ -105,7 +105,7 @@ All code is under `src/main/java/com/moundou/bank/`.
 | `AllowList` / `JdbcAllowList`, `MemberAccounts` / `JdbcMemberAccounts` | Data access for sign-in. Each is an interface plus a database version, so `SignInServiceTests` can swap in in-memory versions. |
 | `MemberDirectory` | How *other* modules look up a member (name, time zone, active), who can be chosen as counterparty (`counterpartiesFor`, active members only), and every member's name (`displayNames`, deactivated members included, for screens that show past transactions). The ledger and the entry screen ask here and never read the `member` table themselves. |
 | `Member`, `MemberAccount`, `Role` | Member records. `Member` is the ledger's view; `MemberAccount` adds the role. |
-| `AdminService` | Administrator operations: the allow-list, deactivation, and the "last administrator" rule. |
+| `AdminService` | Administrator operations: the allow-list, deactivation and reactivation, and the "last administrator" rule. |
 | `MemberAdministration` | SQL for administration and profiles, including the row lock behind the "last administrator" rule. |
 | `ProfileService`, `ProfileRules` | A member changes their own name and time zone. `ProfileRules` holds the rules as pure code. |
 | `EmailAddresses` | Normalizes a typed address (trims it and lower-cases it). |
@@ -171,7 +171,7 @@ the Javadoc of `NotificationRepository.claimDue` and `BrevoEmailGateway`.
 | `OfflineHandler` *(MB-15)* | Any route whose database read or write fails (`DataAccessException`, `TransactionException`) | `offline.html`, status 503; after a POST it says nothing was saved |
 | `ProfileController` | `GET`/`POST /profile` | `profile.html` |
 | `EntryController` | `GET /transactions/new`, `POST /transactions` | `transactions-new.html` |
-| `AdminController` | `/admin`, `/admin/allow-list`, `/admin/allow-list/remove`, `/admin/members/{id}/deactivate`, `/admin/audit` | `admin.html`, `audit.html` |
+| `AdminController` | `/admin`, `/admin/allow-list`, `/admin/allow-list/remove`, `/admin/members/{id}/deactivate`, `/admin/members/{id}/reactivate`, `/admin/audit` | `admin.html`, `audit.html` |
 | `SecurityConfig` | Decides which routes are open, which need sign-in, and which need the administrator role | |
 
 | `DualConfirmationController` *(MB-12, done)* | `GET /pending/{id}`, `POST /pending/{id}/approve`, `POST /pending/{id}/decline`, `POST /transactions/{id}/cancel` | `pending.html`; the queue is `queue.html`, shown on `home.html` |
