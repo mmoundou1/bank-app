@@ -33,9 +33,11 @@ public class AdminService {
                            List<MemberAdministration.AllowedEmail> allowList) { }
 
     private final MemberAdministration administration;
+    private final AllowList allowList;
 
-    public AdminService(MemberAdministration administration) {
+    public AdminService(MemberAdministration administration,  AllowList allowList) {
         this.administration = administration;
+        this.allowList = allowList;
     }
 
     @Transactional(readOnly = true)
@@ -96,26 +98,25 @@ public class AdminService {
     }
 
     /**
-     * Reactivate a member.
-     * @param actorId
-     * @param memberId
+     * Reactivate a member (Auth.Roles-13).
+     * @param actorId - The administrator reactivating the account
+     * @param memberId - The account that's being reactivated
      * @return ReactivateOutcome - A sealed interface telling the caller whether the reactivated account can or can't
      * sign in.
      */
+    @Transactional
     public ReactivateOutcome reactivate(UUID actorId, UUID memberId) {
 
         requireAdministrator(actorId, "reactivate members");
-        MemberAdministration.MemberSummary memberSummary = administration
-                        .findById(memberId).orElseThrow(() -> new NotPermittedException(memberId, "is not a member"));
-        List<MemberAdministration.AllowedEmail> allowedList = administration.listAllowed();
-        List<String> emailStrings = allowedList.stream()
-                .map(MemberAdministration.AllowedEmail::email)
-                .toList();
 
-        if(!emailStrings.contains(memberSummary.email()))
+        boolean result = administration.reactivate(memberId);
+
+        MemberAdministration.MemberSummary memberSummary = administration.findById(memberId).orElseThrow();
+
+        if(!allowList.contains(memberSummary.email()))
             return new ReactivateOutcome.CantSignIn();
-
-        return new ReactivateOutcome.CanSignIn();
+        else
+            return new ReactivateOutcome.CanSignIn();
 
     }
 
