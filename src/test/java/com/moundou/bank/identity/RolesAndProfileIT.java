@@ -50,6 +50,7 @@ class RolesAndProfileIT {
     @Autowired AuditService audit;
     @Autowired EntryService entries;
     @Autowired MemberAdministration administration;
+    @Autowired SignInService signIn;
 
     JdbcClient jdbc;
     LedgerFixtures ledger;
@@ -157,6 +158,55 @@ class RolesAndProfileIT {
         assertThat(back.active()).isTrue();
         assertThat(back.role()).as("the role it had").isEqualTo(Role.FAMILY_ADMINISTRATOR);
         assertThat(listed("second@example.com")).as("the allow-list is not touched").isFalse();
+    }
+
+    // ---- reactivation, the service (Auth.Roles-13, CR-24) ------------------------------
+
+    SignInResult signsIn(UUID id, String email) {
+        return signIn.signIn(new GoogleIdentity("google-" + id, email, true, null));
+    }
+
+    @Test
+    void aReactivatedAdministratorSignsInWithTheirRoleBack() {   // T-Roles-13a
+        UUID second = member("Second", Role.FAMILY_ADMINISTRATOR);
+        ledger.approvedLoan(ama, second, 5_000, LedgerFixtures.USD);
+        admin.deactivate(boss, second);
+        assertThat(signsIn(second, "second@example.com")).isInstanceOf(SignInResult.Refused.class);
+
+        assertThat(admin.reactivate(boss, second)).isInstanceOf(AdminService.ReactivateOutcome.CanSignIn.class);
+
+        assertThat(signsIn(second, "second@example.com")).isInstanceOfSatisfying(SignInResult.SignedIn.class,
+                in -> assertThat(in.member().role()).isEqualTo(Role.FAMILY_ADMINISTRATOR));
+        assertThat(admin.overview(second)).as("their powers are back").isNotNull();
+        assertThat(jdbc.sql("SELECT net_minor FROM member_net WHERE member_id = :m").param("m", second)
+                .query(Long.class).single()).as("records unchanged").isEqualTo(-5_000L);
+    }
+
+    @Test
+    void onlyAnAdministratorCanReactivate() {   // T-Roles-13b
+        admin.deactivate(boss, ben);
+        assertThatThrownBy(() -> admin.reactivate(ama, ben)).isInstanceOf(NotPermittedException.class);
+        assertThat(active(ben)).isFalse();
+    }
+
+    @Test
+    void reactivatingDoesNotPutTheAddressBack() {   // T-Roles-13c, Data-7
+        admin.disallow(boss, "ben@example.com");
+        admin.deactivate(boss, ben);
+
+        assertThat(admin.reactivate(boss, ben)).isInstanceOf(AdminService.ReactivateOutcome.CantSignIn.class);
+
+        assertThat(active(ben)).isTrue();
+        assertThat(listed("ben@example.com")).isFalse();
+        assertThat(signsIn(ben, "ben@example.com"))
+                .isEqualTo(new SignInResult.Refused(SignInResult.Reason.NOT_ON_ALLOW_LIST));
+    }
+
+    @Test
+    void theOutcomeFollowsTheAllowListEvenWhenAlreadyActive() {   // T-Roles-13d, service half
+        assertThat(admin.reactivate(boss, ben)).isInstanceOf(AdminService.ReactivateOutcome.CanSignIn.class);
+        admin.disallow(boss, "ben@example.com");
+        assertThat(admin.reactivate(boss, ben)).isInstanceOf(AdminService.ReactivateOutcome.CantSignIn.class);
     }
 
     @Test
