@@ -71,7 +71,7 @@ public class RepaymentService {
     @Transactional
     public Outcome submit(UUID actorId, RepaymentRequest repaymentRequest, Locale locale) {
 
-        Objects.requireNonNull(repaymentRequest.submissionKey, "submissionKey");
+        Objects.requireNonNull(repaymentRequest.submissionKey(), "submissionKey");
 
         UUID loanID = repaymentRequest.loanId();
         String amountText = repaymentRequest.amountText();
