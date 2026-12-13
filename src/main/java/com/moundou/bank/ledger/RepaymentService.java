@@ -96,11 +96,12 @@ public class RepaymentService {
 
         Optional<LedgerTransaction> optionalOfLockedItem = transactions.lockForUpdate(loanID);
 
-        if(optionalOfLockedItem.isEmpty())
+        if(optionalOfLockedItem.isEmpty()) {
+            errors.put("loan", "repayment.loan.notOutstanding");
             return new Outcome.Rejected(errors);
+        }
 
         LedgerTransaction lockedItem = optionalOfLockedItem.get();
-
         Optional<LedgerTransaction> earlier = transactions
                 .findBySubmissionKey(actorId, repaymentRequest.submissionKey());
         if (earlier.isPresent()) {
