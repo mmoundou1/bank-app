@@ -92,7 +92,6 @@ public class EntryService {
         UUID counterpartyId  = request.counterpartyId();
         String amountText = request.amountText();
         String currencyCode = request.currencyCode();
-        Member counterparty = null;
 
         if(!request.split())
             return new SplitPreview.Hidden();
@@ -101,25 +100,20 @@ public class EntryService {
             return new SplitPreview.Hidden();
 
         List<Member> counterpartiesForViewer = members.counterpartiesFor(viewerId);
-        boolean counterPartyPresent = false;
 
-        for (Member member : counterpartiesForViewer) {
+        Optional<Member> optionalOfCounterparty = counterpartiesForViewer.stream()
+                .filter(member -> member.id().equals(counterpartyId))
+                .findFirst();
 
-            if (member.id().equals(counterpartyId)) {
-                counterPartyPresent = true;
-                counterparty = member;
-                break;
-            }
-
-        }
-
-        if (!counterPartyPresent)
+        if (optionalOfCounterparty.isEmpty()) {
             return new SplitPreview.Hidden();
+        }
 
         if(!CURRENCIES.contains(currencyCode))
             return new SplitPreview.Hidden();
 
         Currency currency = Currency.getInstance(currencyCode);
+        Member counterparty = optionalOfCounterparty.get();
 
         switch (Amounts.parse(amountText, currency, locale)) {
 
