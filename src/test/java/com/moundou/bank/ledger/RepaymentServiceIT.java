@@ -288,6 +288,25 @@ class RepaymentServiceIT {
         }
 
         @Test
+        void aLoanThatDoesNotExistGetsTheSameAnswerAsSomeoneElsesLoan() {   // T-Hist-7a in spirit
+            // An outsider can't tell "doesn't exist" from "not yours": both are "no longer
+            // outstanding", as /repayments/new?loan= already answers both.
+            Map<String, String> someoneElses = rejected(submit(cleo, repay(loan, "100.00", "USD")));
+            Map<String, String> doesNotExist = rejected(submit(cleo, repay(UUID.randomUUID(), "100.00", "USD")));
+
+            assertThat(doesNotExist)
+                    .isEqualTo(someoneElses)
+                    .containsExactly(Map.entry("loan", "ledger.repayment.loan.notOutstanding"));
+        }
+
+        @Test
+        void aRequestNamingNoLoan() {   // a hand-made POST without loanId
+            assertThat(rejected(submit(ben, repay(null, "100.00", "USD"))))
+                    .containsExactly(Map.entry("loan", "ledger.repayment.loan.notOutstanding"));
+            assertThat(alerts()).isZero();
+        }
+
+        @Test
         void aDeactivatedBorrower() {   // Auth.Login-5
             jdbc.sql("UPDATE member SET status = 'deactivated' WHERE member_id = :m").param("m", ben).update();
             assertThatThrownBy(() -> submit(ben, repay(loan, "100.00", "USD")))
@@ -317,6 +336,50 @@ class RepaymentServiceIT {
             assertThat(rejected(submit(ben, repay(loan, "100.00", "USD"))))
                     .containsExactly(Map.entry("loan", LENDER_DEACTIVATED));
             assertThat(repaymentsOfTheLoan()).isOne();
+        }
+    }
+
+    // ---- a request without a submission key ---------------------------------------
+
+    /**
+     * Every form carries a submission key (Technical Design D1, Ledger.Entry-14), so only a
+     * hand-made request arrives without one. Like CompensationService, the service refuses
+     * it at the top: no answer about the loan, the currency or the amount, nothing locked,
+     * nothing saved.
+     */
+    @Nested
+    class WithoutASubmissionKey {
+
+        RepaymentRequest withoutKey(UUID loanId, String amount, String currency) {
+            return new RepaymentRequest(loanId, amount, currency, null);
+        }
+
+        @Test
+        void isRefusedAndNothingIsSaved() {
+            assertThatThrownBy(() -> submit(ben, withoutKey(loan, "100.00", "USD")))
+                    .isInstanceOf(NullPointerException.class)
+                    .hasMessage("submissionKey");
+            assertThat(repaymentsOfTheLoan()).isZero();
+            assertThat(alerts()).isZero();
+        }
+
+        @Test
+        void isRefusedBeforeTheLoanIsLookedUp() {
+            assertThatThrownBy(() -> submit(ben, withoutKey(UUID.randomUUID(), "100.00", "USD")))
+                    .as("a loan that doesn't exist")
+                    .isInstanceOf(NullPointerException.class)
+                    .hasMessage("submissionKey");
+            assertThatThrownBy(() -> submit(cleo, withoutKey(loan, "100.00", "USD")))
+                    .as("someone else's loan")
+                    .isInstanceOf(NullPointerException.class)
+                    .hasMessage("submissionKey");
+        }
+
+        @Test
+        void isRefusedBeforeTheCurrencyIsRead() {
+            assertThatThrownBy(() -> submit(ben, withoutKey(loan, "100.00", "XYZ")))
+                    .isInstanceOf(NullPointerException.class)
+                    .hasMessage("submissionKey");
         }
     }
 

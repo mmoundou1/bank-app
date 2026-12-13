@@ -9,7 +9,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDate;
-import java.util.*;
+import java.util.Currency;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 @Service
@@ -71,6 +79,8 @@ public class RepaymentService {
     @Transactional
     public Outcome submit(UUID actorId, RepaymentRequest repaymentRequest, Locale locale) {
 
+        Objects.requireNonNull(repaymentRequest.submissionKey(), "submissionKey");
+
         UUID loanID = repaymentRequest.loanId();
         String amountText = repaymentRequest.amountText();
         String currencyText = repaymentRequest.currencyCode();
@@ -92,15 +102,18 @@ public class RepaymentService {
             return new Outcome.Rejected(errors);
         }
 
-        LedgerTransaction lockedItem = transactions.lockForUpdate(loanID)
-                                                .orElseThrow(() -> new NotPermittedException(loanID, "does not exist."));
+        Optional<LedgerTransaction> optionalOfLockedItem = transactions.lockForUpdate(loanID);
 
-        if (repaymentRequest.submissionKey() != null) {
-            Optional<LedgerTransaction> earlier = transactions
-                    .findBySubmissionKey(actorId, repaymentRequest.submissionKey());
-            if (earlier.isPresent()) {
-                return new Outcome.Recorded(earlier.get(), true);
-            }
+        if (optionalOfLockedItem.isEmpty()) {
+            errors.put("loan", "ledger.repayment.loan.notOutstanding");
+            return new Outcome.Rejected(errors);
+        }
+
+        LedgerTransaction lockedItem = optionalOfLockedItem.get();
+        Optional<LedgerTransaction> earlier = transactions
+                .findBySubmissionKey(actorId, repaymentRequest.submissionKey());
+        if (earlier.isPresent()) {
+            return new Outcome.Recorded(earlier.get(), true);
         }
 
         // The rules are about a loan. Anything else named in the request (a repayment,
