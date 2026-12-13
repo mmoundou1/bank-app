@@ -89,14 +89,14 @@ public class EntryService {
      *  or the other person's Half. The rules are the MB-11 scenario table, one test each in SplitPreviewIT. */
     public SplitPreview splitPreview(UUID viewerId, EntryRequest request, Locale locale) {
 
+        if (!request.split())
+            return new SplitPreview.Hidden();
+
         UUID counterpartyId  = request.counterpartyId();
         String amountText = request.amountText();
         String currencyCode = request.currencyCode();
 
-        if(!request.split())
-            return new SplitPreview.Hidden();
-
-        if(counterpartyId == null || amountText == null || currencyCode == null || amountText.isBlank())
+        if (counterpartyId == null || amountText == null || currencyCode == null || amountText.isBlank())
             return new SplitPreview.Hidden();
 
         List<Member> counterpartiesForViewer = members.counterpartiesFor(viewerId);
@@ -109,24 +109,19 @@ public class EntryService {
             return new SplitPreview.Hidden();
         }
 
-        if(!CURRENCIES.contains(currencyCode))
+        if (!CURRENCIES.contains(currencyCode))
             return new SplitPreview.Hidden();
 
         Currency currency = Currency.getInstance(currencyCode);
         Member counterparty = optionalOfCounterparty.get();
 
-        switch (Amounts.parse(amountText, currency, locale)) {
-
-            case Amounts.Parsed.Ok ok -> {
-                return new SplitPreview.Half(counterparty.displayName(),
-                        EntryValidator.splitObligation(ok.minorUnits()),
-                        currency);
-            }
-            case Amounts.Parsed.Invalid invalid -> {
-                return new SplitPreview.Error(invalid.messageKey());
-            }
-
-        }
+        return switch (Amounts.parse(amountText, currency, locale)) {
+            case Amounts.Parsed.Ok ok -> new SplitPreview.Half(
+                    counterparty.displayName(),
+                    EntryValidator.splitObligation(ok.minorUnits()),
+                    currency);
+            case Amounts.Parsed.Invalid invalid -> new SplitPreview.Error(invalid.messageKey());
+        };
 
     }
 
