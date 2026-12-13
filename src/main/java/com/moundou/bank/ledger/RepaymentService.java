@@ -96,7 +96,7 @@ public class RepaymentService {
 
         Optional<LedgerTransaction> optionalOfLockedItem = transactions.lockForUpdate(loanID);
 
-        if(optionalOfLockedItem.isEmpty()) {
+        if (optionalOfLockedItem.isEmpty()) {
             errors.put("loan", "repayment.loan.notOutstanding");
             return new Outcome.Rejected(errors);
         }
