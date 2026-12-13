@@ -62,17 +62,18 @@ public class EntryService {
      */
     @Transactional
     public Outcome submit(UUID initiatorId, EntryRequest request, Locale locale) {
+
+        Objects.requireNonNull(request.submissionKey(), "submissionKey");
+
         Member initiator = members.findById(initiatorId)
                 .filter(Member::active)
                 .orElseThrow(() -> new NotPermittedException(initiatorId, "record a transaction"));
 
         // A retry of a submission that already succeeded gets the same answer, even if
         // something has changed since (the counterparty deactivated, the day turned).
-        if (request.submissionKey() != null) {
-            Optional<LedgerTransaction> earlier = transactions.findBySubmissionKey(initiatorId, request.submissionKey());
-            if (earlier.isPresent()) {
-                return new Outcome.Recorded(earlier.get(), true);
-            }
+        Optional<LedgerTransaction> earlier = transactions.findBySubmissionKey(initiatorId, request.submissionKey());
+        if (earlier.isPresent()) {
+            return new Outcome.Recorded(earlier.get(), true);
         }
 
         Optional<Member> counterparty = request.counterpartyId() == null
