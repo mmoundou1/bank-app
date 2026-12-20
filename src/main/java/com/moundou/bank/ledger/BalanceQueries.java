@@ -62,7 +62,7 @@ public class BalanceQueries {
                          WHERE (l.creditor_id = :viewer OR l.debtor_id = :viewer)
                            AND %s
                          ORDER BY l.currency, l.transaction_date, lower(other.display_name), l.transaction_id"""
-                        .formatted(TransactionRepository.hasRepaymentWaiting("l"),
+                        .formatted(TransactionRepository.everythingLeftIsWaiting("l"),
                                 TransactionRepository.isOutstandingLoan("l")))
                 .param("viewer", viewer)
                 .query((rs, n) -> new ActiveLoan(

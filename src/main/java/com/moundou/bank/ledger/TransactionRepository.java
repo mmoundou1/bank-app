@@ -256,13 +256,13 @@ public class TransactionRepository {
      * entry (Ledger.History-9, SRS 1.13), so each state is one plain question:
      * <ul>
      *   <li>Reversed: the loan has an approved compensating entry. This is final.</li>
-     *   <li>Settled: otherwise, the loan has an approved repayment that has no approved
-     *       compensating entry of its own.</li>
-     *   <li>Outstanding: neither. That includes a loan whose only repayment was
-     *       reversed, which can be repaid again (T-Repay-10a, CR-14 Q1).</li>
+     *   <li>Settled: otherwise, what is paid on it (see {@link #paidOn}) has reached its
+     *       amount (SRS 1.20, CR-25: previously one approved repayment settled it).</li>
+     *   <li>Outstanding: neither: something is still owed. That includes a loan paid in
+     *       part, and one whose repayments were reversed (T-Repay-10a, T-Hist-9d).</li>
      * </ul>
-     * Pending repayments and corrections do not count here. Hiding a loan with a pending
-     * repayment from the repayment form (Ledger.Repayment-8) is a separate query in MB-13.
+     * Pending repayments and corrections do not count here: they are in
+     * {@link #loanPosition}'s {@code waitingMinor}.
      *
      * Read it while holding the lock on the loan when the answer decides an approval
      * (Technical Design 4); otherwise a decision committed a moment later is not seen.
@@ -277,20 +277,36 @@ public class TransactionRepository {
         if (hasApprovedCorrection(loanId)) {
             return LoanLifecycle.REVERSED;
         }
-        boolean settled = jdbc.sql("""
-                SELECT EXISTS (
-                    SELECT 1 FROM transaction r
-                     WHERE r.settles_transaction_id = :loan
-                       AND r.kind = 'repayment'
-                       AND r.status = 'approved'
-                       AND NOT EXISTS (
-                           SELECT 1 FROM transaction c
-                            WHERE c.corrects_transaction_id = r.transaction_id
-                              AND c.status = 'approved'))""")
+        boolean settled = jdbc.sql("SELECT " + paidOn("l") + " >= l.amount_minor"
+                        + " FROM transaction l WHERE l.transaction_id = :loan")
                 .param("loan", loanId)
                 .query(Boolean.class)
                 .single();
         return settled ? LoanLifecycle.SETTLED : LoanLifecycle.OUTSTANDING;
+    }
+
+    /**
+     * Where one loan stands, as the three facts {@link LoanPosition} needs: its amount,
+     * what is paid on it and what is waiting (SRS 1.20, CR-25; Loan settlement feature
+     * page, 7.1). Empty unless {@code loanId} is an approved loan that has not been
+     * reversed: a pending or reversed loan, or a row of another kind, has no position.
+     *
+     * Read it while holding the lock on the loan ({@link #lockForUpdate}) whenever the
+     * answer decides something (Ledger.Repayment-5, -10; INT-5). Two submissions racing
+     * for the same free amount then read it one after the other, never both at once.
+     */
+    public Optional<LoanPosition> loanPosition(UUID loanId) {
+        return jdbc.sql("SELECT l.amount_minor, " + paidOn("l") + " AS paid_minor, "
+                        + waitingOn("l") + " AS waiting_minor"
+                        + " FROM transaction l"
+                        + " WHERE l.transaction_id = :loan AND l.kind = 'loan' AND l.status = 'approved'"
+                        + "   AND NOT EXISTS (SELECT 1 FROM transaction pc"
+                        + "                    WHERE pc.corrects_transaction_id = l.transaction_id"
+                        + "                      AND pc.status = 'approved')")
+                .param("loan", loanId)
+                .query((rs, n) -> new LoanPosition(rs.getLong("amount_minor"),
+                        rs.getLong("paid_minor"), rs.getLong("waiting_minor")))
+                .optional();
     }
 
     // ---- MB-12: the approval queue ------------------------------------------------------
@@ -327,23 +343,24 @@ public class TransactionRepository {
     // ---- MB-13: recording a repayment ---------------------------------------------------
 
     /**
-     * The loans {@code borrowerId} can choose to repay (Ledger.Repayment-8): approved
-     * loans on which they are the debtor that are Outstanding, and that have no repayment
-     * already waiting for a decision. Oldest first.
+     * The loans {@code borrowerId} can choose to repay (Ledger.Repayment-8, SRS 1.20):
+     * approved loans on which they are the debtor that are Outstanding, that still have
+     * something free to pay, and that have no correction of the loan waiting for a
+     * decision. Oldest first.
      *
-     * Outstanding means the same as {@link #loanLifecycle}: not reversed by an approved
-     * correction, and not settled by an approved repayment that has no approved
-     * correction of its own. A loan whose repayment was reversed is offered again
-     * (T-Repay-10a). Hiding a loan with a pending repayment is what stops the same loan
-     * being repaid twice from the form; a true race is caught by the loan lock when the
-     * lender approves (CR-14 Q3, T-Repay-8b).
+     * Outstanding means the same as {@link #loanLifecycle}: not reversed, and not yet
+     * paid in full. A loan with repayments waiting stays on offer while something is left
+     * free to pay (CR-25); one whose repayments were reversed is offered again
+     * (T-Repay-10a). Hiding a loan is only what the form offers: a request posted directly
+     * is refused by the service, under the loan lock (Ledger.Repayment-7, -10).
      *
      * Filtered by the borrower here, not by the caller (SEC-2).
      */
     public List<LedgerTransaction> outstandingLoansOwedBy(UUID borrowerId) {
         return jdbc.sql("SELECT " + COLUMNS + " FROM transaction l"
                         + " WHERE " + isOutstandingLoan("l") + " AND l.debtor_id = :me"
-                        + "   AND NOT " + hasRepaymentWaiting("l")
+                        + "   AND NOT " + everythingLeftIsWaiting("l")
+                        + "   AND NOT " + hasCorrectionWaiting("l")
                         + " ORDER BY l.transaction_date, l.created_at, l.transaction_id")
                 .param("me", borrowerId)
                 .query(TransactionRepository::mapRow).list();
@@ -351,9 +368,9 @@ public class TransactionRepository {
 
     /**
      * SQL condition: the row aliased {@code loan} is an Outstanding loan (Data model &
-     * ledger rules, the loan lifecycle): an approved loan, not reversed by an approved
-     * correction, and not settled by an approved repayment that has no approved
-     * correction of its own. A pending repayment or correction changes nothing yet.
+     * ledger rules, the loan lifecycle; SRS 1.20): an approved loan, not reversed by an
+     * approved correction, with less paid on it than its amount. A pending repayment or
+     * correction changes nothing yet.
      *
      * The one place this is written in SQL, shared by the repayment form
      * ({@link #outstandingLoansOwedBy}) and Home's active loans
@@ -365,20 +382,56 @@ public class TransactionRepository {
                  AND NOT EXISTS (SELECT 1 FROM transaction oc
                                   WHERE oc.corrects_transaction_id = %1$s.transaction_id
                                     AND oc.status = 'approved')
-                 AND NOT EXISTS (SELECT 1 FROM transaction ors
-                                  WHERE ors.settles_transaction_id = %1$s.transaction_id
-                                    AND ors.kind = 'repayment' AND ors.status = 'approved'
-                                    AND NOT EXISTS (SELECT 1 FROM transaction orc
-                                                     WHERE orc.corrects_transaction_id = ors.transaction_id
-                                                       AND orc.status = 'approved')))""".formatted(loan);
+                 AND %2$s < %1$s.amount_minor)""".formatted(loan, paidOn(loan));
     }
 
-    /** SQL condition: a repayment of the loan aliased {@code loan} is waiting for a decision. */
-    static String hasRepaymentWaiting(String loan) {
+    /**
+     * SQL expression, in minor units: what is paid on the loan aliased {@code loan}. The
+     * total of its approved repayments that have not themselves been reversed by an
+     * approved correction; 0 when there are none (SRS 1.20, Appendix A, Outstanding).
+     * {@link LoanPosition#paidMinor}.
+     */
+    static String paidOn(String loan) {
         return """
-                EXISTS (SELECT 1 FROM transaction wr
-                         WHERE wr.settles_transaction_id = %1$s.transaction_id
-                           AND wr.kind = 'repayment' AND wr.status = 'pending')""".formatted(loan);
+                COALESCE((SELECT SUM(pr.amount_minor) FROM transaction pr
+                           WHERE pr.settles_transaction_id = %1$s.transaction_id
+                             AND pr.kind = 'repayment' AND pr.status = 'approved'
+                             AND NOT EXISTS (SELECT 1 FROM transaction prc
+                                              WHERE prc.corrects_transaction_id = pr.transaction_id
+                                                AND prc.status = 'approved')), 0)""".formatted(loan);
+    }
+
+    /**
+     * SQL expression, in minor units: what is waiting on the loan aliased {@code loan}.
+     * The total of its repayments Pending Approval; 0 when there are none (Ledger.Repayment-5).
+     * {@link LoanPosition#waitingMinor}.
+     */
+    static String waitingOn(String loan) {
+        return """
+                COALESCE((SELECT SUM(wr.amount_minor) FROM transaction wr
+                           WHERE wr.settles_transaction_id = %1$s.transaction_id
+                             AND wr.kind = 'repayment' AND wr.status = 'pending'), 0)""".formatted(loan);
+    }
+
+    /**
+     * SQL condition: nothing is left free to pay on the loan aliased {@code loan}, because
+     * everything still owed is waiting for the lender (rule L6 on the Dashboard feature
+     * page; {@link LoanPosition#freeToPayMinor} is 0). Before SRS 1.20 this was "any
+     * repayment waiting", since one repayment always covered the whole loan.
+     */
+    static String everythingLeftIsWaiting(String loan) {
+        return "(%2$s >= %1$s.amount_minor - %3$s)".formatted(loan, waitingOn(loan), paidOn(loan));
+    }
+
+    /**
+     * SQL condition: a correction of the loan aliased {@code loan} itself is waiting for
+     * a decision. Such a loan is not offered for repayment (Ledger.Repayment-8, SRS 1.20).
+     */
+    static String hasCorrectionWaiting(String loan) {
+        return """
+                EXISTS (SELECT 1 FROM transaction cw
+                         WHERE cw.corrects_transaction_id = %1$s.transaction_id
+                           AND cw.status = 'pending')""".formatted(loan);
     }
 
     // ---- MB-14: the history screen ------------------------------------------------------

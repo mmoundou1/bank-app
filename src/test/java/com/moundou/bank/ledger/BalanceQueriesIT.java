@@ -219,6 +219,31 @@ class BalanceQueriesIT {
         }
 
         @Test
+        void aBorrowerCanStillRepayWhileSomethingIsLeftFreeToPay() {               // L7 with a repayment waiting (SRS 1.20)
+            UUID borrowed = ledger.approvedLoan(ben, ama, 2_000, USD);
+            ledger.repayment(borrowed, 500, USD);
+
+            assertThat(queries.activeLoans(ama))
+                    .extracting(ActiveLoan::transactionId, ActiveLoan::repaymentWaiting)
+                    .containsExactly(tuple(borrowed, false));
+
+            ledger.repayment(borrowed, 1_500, USD);                                // now everything left is waiting: L6
+            assertThat(queries.activeLoans(ama))
+                    .extracting(ActiveLoan::transactionId, ActiveLoan::repaymentWaiting)
+                    .containsExactly(tuple(borrowed, true));
+        }
+
+        @Test
+        void aLoanPaidInPartIsStillActive() {                                      // L2 only once paid in full (SRS 1.20)
+            UUID borrowed = ledger.approvedLoan(ben, ama, 2_000, USD);
+            ledger.approve(ledger.repayment(borrowed, 500, USD));
+            assertThat(queries.activeLoans(ama)).extracting(ActiveLoan::transactionId).containsExactly(borrowed);
+
+            ledger.approve(ledger.repayment(borrowed, 1_500, USD));
+            assertThat(queries.activeLoans(ama)).isEmpty();
+        }
+
+        @Test
         void aDeclinedRepaymentIsNotWaiting() {                                    // L7 again after a decline
             UUID borrowed = ledger.approvedLoan(ben, ama, 2_000, USD);
             ledger.decline(ledger.repayment(borrowed));

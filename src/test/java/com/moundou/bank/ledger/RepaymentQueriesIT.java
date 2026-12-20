@@ -79,13 +79,30 @@ class RepaymentQueriesIT {
     }
 
     @Test
-    void aLoanWithAPendingRepaymentIsHiddenUntilThatRepaymentIsDecided() {     // T-Repay-8e
-        UUID lent = ledger.approvedLoan(ama, ben, 2000, USD);
-        UUID repayment = ledger.repayment(lent);
+    void aLoanStaysOfferedWhileSomethingIsLeftFreeToPay() {                    // T-Repay-8e (SRS 1.20)
+        UUID lent = ledger.approvedLoan(ama, ben, 10_000, USD);
+        ledger.repayment(lent, 3_000, USD);                                    // $30 waiting, $70 free
+        assertThat(repository.outstandingLoansOwedBy(ben)).extracting(LedgerTransaction::id).containsExactly(lent);
+
+        UUID rest = ledger.repayment(lent, 7_000, USD);                        // everything left is waiting
         assertThat(repository.outstandingLoansOwedBy(ben)).isEmpty();
 
-        ledger.decline(repayment);
+        ledger.decline(rest);                                                  // $70 free again
         assertThat(repository.outstandingLoansOwedBy(ben)).extracting(LedgerTransaction::id).containsExactly(lent);
+    }
+
+    @Test
+    void aLoanPaidInPartIsStillOfferedAndOutstanding() {                       // T-Repay-4a, -5a (SRS 1.20)
+        UUID lent = ledger.approvedLoan(ama, ben, 10_000, USD);
+        ledger.approve(ledger.repayment(lent, 3_000, USD));
+
+        assertThat(repository.outstandingLoansOwedBy(ben)).extracting(LedgerTransaction::id).containsExactly(lent);
+        assertThat(repository.loanLifecycle(lent)).isEqualTo(LoanLifecycle.OUTSTANDING);
+
+        ledger.approve(ledger.repayment(lent, 7_000, USD));
+
+        assertThat(repository.outstandingLoansOwedBy(ben)).isEmpty();
+        assertThat(repository.loanLifecycle(lent)).isEqualTo(LoanLifecycle.SETTLED);
     }
 
     @Test
@@ -99,11 +116,12 @@ class RepaymentQueriesIT {
     }
 
     @Test
-    void aPendingOrDeclinedCorrectionDoesNotHideTheLoan() {
+    void aPendingCorrectionOfTheLoanHidesItButADeclinedOneDoesNot() {          // T-Repay-10c (SRS 1.20)
         UUID lent = ledger.approvedLoan(ama, ben, 2000, USD);
-        ledger.correction(lent);                                               // pending
-        ledger.decline(ledger.correction(lent));
+        UUID pending = ledger.correction(lent);
+        assertThat(repository.outstandingLoansOwedBy(ben)).isEmpty();
 
+        ledger.decline(pending);
         assertThat(repository.outstandingLoansOwedBy(ben)).extracting(LedgerTransaction::id).containsExactly(lent);
     }
 
@@ -118,5 +136,59 @@ class RepaymentQueriesIT {
         assertThat(repository.outstandingLoansOwedBy(ben)).allSatisfy(loan ->
                 assertThat(repository.loanLifecycle(loan.id())).isEqualTo(LoanLifecycle.OUTSTANDING));
         assertThat(repository.outstandingLoansOwedBy(ben)).extracting(LedgerTransaction::id).containsExactly(a);
+    }
+
+    // ---- loanPosition: the three facts behind LoanPosition (SRS 1.20, CR-25) ----------------
+
+    @Test
+    void theDrawingFromTheRows() {                                             // Loan settlement 7.1
+        UUID lent = ledger.approvedLoan(ama, ben, 100_000, USD);
+        ledger.approve(ledger.repayment(lent, 20_000, USD));                   // paid
+        ledger.repayment(lent, 30_000, USD);                                   // waiting
+        ledger.decline(ledger.repayment(lent, 10_000, USD));                   // neither
+        ledger.cancel(ledger.repayment(lent, 10_000, USD));                    // neither
+        UUID reversed = ledger.approve(ledger.repayment(lent, 5_000, USD));
+        ledger.approve(ledger.correction(reversed));                           // paid, then undone: neither
+
+        assertThat(repository.loanPosition(lent)).contains(new LoanPosition(100_000, 20_000, 30_000));
+    }
+
+    @Test
+    void undoingOneOfSeveralRepaymentsBringsBackOnlyItsOwnAmount() {           // T-Hist-9d (query side)
+        UUID lent = ledger.approvedLoan(ama, ben, 100_000, USD);
+        UUID january = ledger.approve(ledger.repayment(lent, 20_000, USD));
+        ledger.approve(ledger.repayment(lent, 30_000, USD));
+        ledger.approve(ledger.repayment(lent, 50_000, USD));
+        assertThat(repository.loanLifecycle(lent)).isEqualTo(LoanLifecycle.SETTLED);
+
+        ledger.approve(ledger.correction(january));
+
+        assertThat(repository.loanLifecycle(lent)).isEqualTo(LoanLifecycle.OUTSTANDING);
+        assertThat(repository.loanPosition(lent)).contains(new LoanPosition(100_000, 80_000, 0));
+    }
+
+    @Test
+    void onlyAnApprovedLoanThatIsNotReversedHasAPosition() {
+        UUID pending = ledger.loan(ama, ben, 2000, USD);
+        UUID reversed = ledger.approvedLoan(ama, ben, 2000, USD);
+        ledger.approve(ledger.correction(reversed));
+        UUID lent = ledger.approvedLoan(ama, ben, 2000, USD);
+        UUID repayment = ledger.repayment(lent, 500, USD);
+
+        assertThat(repository.loanPosition(pending)).isEmpty();
+        assertThat(repository.loanPosition(reversed)).isEmpty();
+        assertThat(repository.loanPosition(repayment)).as("a repayment is not a loan").isEmpty();
+        assertThat(repository.loanPosition(UUID.randomUUID())).isEmpty();
+        assertThat(repository.loanPosition(lent)).contains(new LoanPosition(2000, 0, 500));
+    }
+
+    @Test
+    void repaymentsOfOtherLoansDoNotCount() {
+        UUID first = ledger.approvedLoan(ama, ben, 2000, USD);
+        UUID second = ledger.approvedLoan(ama, ben, 3000, USD);
+        ledger.approve(ledger.repayment(second, 1000, USD));
+        ledger.repayment(second, 500, USD);
+
+        assertThat(repository.loanPosition(first)).contains(new LoanPosition(2000, 0, 0));
     }
 }
