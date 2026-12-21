@@ -98,6 +98,15 @@ public class RepaymentController {
                         .orElseGet(() -> backToList(redirect, rejected.fieldErrors()
                                 .getOrDefault("loan", "ledger.repayment.loan.notOutstanding")));
             }
+            case RepaymentService.Outcome.TooMuch tooMuch -> {
+                model.addAttribute("repayment", request);
+                model.addAttribute("errors", Map.of("amount", "ledger.repayment.amount.tooMuch"));
+                model.addAttribute("freeToPay",
+                        formats.amount(tooMuch.freeToPayMinor(), tooMuch.currency()));
+                yield repayments.viewTransaction(me.memberId(), request.loanId())
+                        .map(loan -> form(model, loan, request.submissionKey()))
+                        .orElseGet(() -> backToList(redirect, "ledger.repayment.loan.notOutstanding"));
+            }
         };
     }
 

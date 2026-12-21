@@ -52,12 +52,13 @@ public final class UndoRules {
             return new Check.Refused("ledger.history.undo.otherMemberDeactivated");
 
         if (target.kind() == TransactionKind.LOAN) {
-            boolean settled = related.stream()
+            boolean blockingRepayment = related.stream()
                     .anyMatch(tx -> tx.kind() == TransactionKind.REPAYMENT
                             && target.id().equals(tx.settlesTransactionId())
-                            && tx.status() == TransactionStatus.APPROVED
-                            && !isUndone(tx, related));
-            if (settled)
+                            && (tx.status() == TransactionStatus.PENDING
+                            || (tx.status() == TransactionStatus.APPROVED
+                            && !isUndone(tx, related))));
+            if (blockingRepayment)
                 return new Check.Refused("ledger.history.correction.conflictsWithRepayment");
         }
 
