@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  *                     |<------------ owed --------------->|
  *
  *   owed        = amount - paid                  (Appendix A, Outstanding)
- *   free to pay = owed - waiting                 (Ledger.Repayment-5)
+ *   free to pay = owed - waiting, never below 0  (Ledger.Repayment-5)
  *   settled     = nothing owed                   (Appendix A, Settled; Ledger.Repayment-4)
  *
  * Amounts are minor units (cents; INT-1). LoanPosition only holds three facts the
@@ -111,6 +111,20 @@ class LoanPositionTests {
         }
 
         @Test
+        void waitingBeyondWhatIsOwedLeavesNothingFreeNeverANegativeAmount() {
+            // Possible in the database: a repayment approved after another was submitted
+            // can leave more waiting than is owed (the approval then refuses it,
+            // Ledger.Repayment-10), and CR-27 will allow it on purpose (rule R-S1).
+            // So it is a position like any other, not an impossible one.
+            LoanPosition overWaiting = new LoanPosition(10_000, 4_000, 7_000);
+
+            assertThat(overWaiting.owedMinor()).isEqualTo(6_000);
+            assertThat(overWaiting.freeToPayMinor()).isZero();
+            assertThat(overWaiting.allows(1)).isFalse();
+            assertThat(overWaiting.settled()).isFalse();
+        }
+
+        @Test
         void nothingIsAllowedOnASettledLoan() {
             assertThat(new LoanPosition(10_000, 10_000, 0).allows(1)).isFalse();
         }
@@ -118,19 +132,13 @@ class LoanPositionTests {
 
     @Nested
     class ImpossiblePositions {
-        // The ledger can never be in these states (INT-5, and the lock in Ledger.Repayment-5).
+        // The ledger can never be in these states (INT-5).
         // If the repository ever reports one, something upstream is broken: fail loudly
         // instead of answering with a wrong figure.
 
         @Test
         void paidCannotExceedTheAmount() {                                      // INT-5
             assertThatThrownBy(() -> new LoanPosition(10_000, 10_001, 0))
-                    .isInstanceOf(IllegalArgumentException.class);
-        }
-
-        @Test
-        void waitingCannotExceedWhatIsOwed() {
-            assertThatThrownBy(() -> new LoanPosition(10_000, 4_000, 6_001))
                     .isInstanceOf(IllegalArgumentException.class);
         }
 

@@ -4,6 +4,7 @@ import com.moundou.bank.i18n.Formats;
 import com.moundou.bank.identity.GoogleSignIn;
 import com.moundou.bank.identity.MemberDirectory;
 import com.moundou.bank.identity.SignedInMember;
+import com.moundou.bank.ledger.Amounts;
 import com.moundou.bank.ledger.LedgerTransaction;
 import com.moundou.bank.ledger.RepaymentService;
 import com.moundou.bank.ledger.RepaymentService.Outcome;
@@ -190,12 +191,23 @@ class RepaymentWebTests {
     @Test
     void aRejectedRepaymentShowsTheFormAgainAsTypedWithTheSameKey() throws Exception {   // UI-4
         when(repayments.submit(any(), any(), any()))
-                .thenReturn(new Outcome.Rejected(Map.of("amount", "ledger.repayment.amount.mismatch")));
+                .thenReturn(new Outcome.Rejected(Map.of("amount", Amounts.NOT_A_NUMBER)));
         mvc.perform(submit("15.00"))
                 .andExpect(status().isOk())
                 .andExpect(content().string(allOf(
-                        containsString("Repayment must match the outstanding loan amount exactly"),
+                        containsString("Enter the amount as a number, such as 12.50"),
                         containsString("value=\"15.00\""),
+                        containsString("name=\"submissionKey\" value=\"" + KEY + "\""))));
+    }
+
+    @Test
+    void tooMuchShowsTheFormAgainWithWhatIsFreeToPay() throws Exception {   // Ledger.Repayment-7 (SRS 1.20), T-Repay-7a
+        when(repayments.submit(any(), any(), any())).thenReturn(new Outcome.TooMuch(4_000, USD));
+        mvc.perform(submit("60.00"))
+                .andExpect(status().isOk())
+                .andExpect(content().string(allOf(
+                        containsString("Repayment can&#39;t be more than $40.00 still to pay on this loan."),
+                        containsString("value=\"60.00\""),
                         containsString("name=\"submissionKey\" value=\"" + KEY + "\""))));
     }
 

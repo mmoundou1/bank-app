@@ -27,7 +27,8 @@
     repayment      the request as typed (fields below), so nothing is lost (UI-4)
     errors         Map: "loan" | "amount" | "currency" -> message key, e.g.
                    "loan" -> ledger.repayment.loan.notOutstanding (Ledger.Repayment-10)
-                   "amount" -> ledger.repayment.amount.mismatch (-7) or an Amounts key
+                   "amount" -> ledger.repayment.amount.tooMuch (-7) or an Amounts key
+    freeToPay      the amount free to pay, formatted, with ledger.repayment.amount.tooMuch
                    "currency" -> ledger.repayment.currency.mismatch (-9)
 
   The POST sends four fields, named to match a request record's components:
@@ -72,7 +73,8 @@
       <input id="amountText" name="amountText" type="text" inputmode="decimal" autocomplete="off"
              th:value="${repayment?.amountText() ?: @formats.plainAmount(loan.amountMinor(), loan.currency())}">
       <p class="hint" th:text="#{repayment.amount.hint}">A repayment settles the whole loan, so it is the full amount.</p>
-      <p th:if="${errors?.containsKey('amount')}" class="error" th:text="#{${errors['amount']}}">Error</p>
+      <!-- freeToPay is set only with ledger.repayment.amount.tooMuch; a message without {0} ignores it -->
+      <p th:if="${errors?.containsKey('amount')}" class="error" th:text="#{${errors['amount']}(${freeToPay})}">Error</p>
 
       <!-- The loan's currency is chosen; another is refused (Ledger.Repayment-9) -->
       <label for="currencyCode" th:text="#{repayment.currency.label}">Currency</label>

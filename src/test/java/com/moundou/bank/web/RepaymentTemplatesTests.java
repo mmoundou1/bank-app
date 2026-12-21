@@ -92,8 +92,9 @@ class RepaymentTemplatesTests {
             model.addAttribute("repayment", new AsTyped(FROM_AMA.id(), "15.00", "EUR", UUID.randomUUID()));
             model.addAttribute("errors", Map.of(
                     "loan", "ledger.repayment.loan.notOutstanding",
-                    "amount", "ledger.repayment.amount.mismatch",
+                    "amount", "ledger.repayment.amount.tooMuch",
                     "currency", "ledger.repayment.currency.mismatch"));
+            model.addAttribute("freeToPay", "€12.00");
             return "repayments-new";
         }
     }
@@ -141,7 +142,7 @@ class RepaymentTemplatesTests {
         mvc.perform(get("/test/rejected").with(oidcLogin().oidcUser(BEN)))
                 .andExpect(content().string(allOf(
                         containsString("This loan is no longer outstanding"),
-                        containsString("Repayment must match the outstanding loan amount exactly"),
+                        containsString("Repayment can&#39;t be more than €12.00 still to pay on this loan."),
                         containsString("Repayment must be in the loan&#39;s currency"),
                         containsString("value=\"15.00\""),
                         containsString("<option value=\"EUR\" selected=\"selected\">"))));
