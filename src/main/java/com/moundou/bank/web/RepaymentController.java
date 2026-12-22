@@ -6,6 +6,7 @@ import com.moundou.bank.identity.MemberDirectory;
 import com.moundou.bank.identity.SignedInMember;
 import com.moundou.bank.ledger.EntryValidator;
 import com.moundou.bank.ledger.LedgerTransaction;
+import com.moundou.bank.ledger.RepayableLoan;
 import com.moundou.bank.ledger.RepaymentService;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
@@ -58,7 +59,7 @@ public class RepaymentController {
                 Model model, RedirectAttributes redirect) {
 
         if (loanId == null) {
-            List<LedgerTransaction> loans = repayments.outstandingLoansOwedBy(me.memberId());
+            List<RepayableLoan> loans = repayments.outstandingLoansOwedBy(me.memberId());
             model.addAttribute("loans", loans);
             model.addAttribute("names", lenderNames(loans));
             return "repayments-new";
@@ -67,7 +68,7 @@ public class RepaymentController {
         // A link that no longer leads anywhere (the loan was repaid in another tab, or
         // the id was typed by hand) goes back to the list with a message, not to an error page.
         return repayments.viewTransaction(me.memberId(), loanId)
-                .map(loan -> form(model, loan, UUID.randomUUID()))
+                .map(entry -> form(model, entry, UUID.randomUUID()))
                 .orElseGet(() -> backToList(redirect, "ledger.repayment.loan.notOutstanding"));
     }
 
@@ -94,7 +95,7 @@ public class RepaymentController {
                 // Show the form again for the same loan, with the same key, so a fixed and
                 // resubmitted form is still the same submission (Ledger.Entry-14).
                 yield repayments.viewTransaction(me.memberId(), request.loanId())
-                        .map(loan -> form(model, loan, request.submissionKey()))
+                        .map(entry -> form(model, entry, request.submissionKey()))
                         .orElseGet(() -> backToList(redirect, rejected.fieldErrors()
                                 .getOrDefault("loan", "ledger.repayment.loan.notOutstanding")));
             }
@@ -104,15 +105,16 @@ public class RepaymentController {
                 model.addAttribute("freeToPay",
                         formats.amount(tooMuch.freeToPayMinor(), tooMuch.currency()));
                 yield repayments.viewTransaction(me.memberId(), request.loanId())
-                        .map(loan -> form(model, loan, request.submissionKey()))
+                        .map(entry -> form(model, entry, request.submissionKey()))
                         .orElseGet(() -> backToList(redirect, "ledger.repayment.loan.notOutstanding"));
             }
         };
     }
 
-    private String form(Model model, LedgerTransaction loan, UUID submissionKey) {
-        model.addAttribute("loan", loan);
-        model.addAttribute("names", lenderNames(List.of(loan)));
+    private String form(Model model, RepayableLoan entry, UUID submissionKey) {
+        model.addAttribute("loan", entry.loan());
+        model.addAttribute("position", entry.position());
+        model.addAttribute("names", lenderNames(List.of(entry)));
         model.addAttribute("submissionKey", submissionKey);
         model.addAttribute("currencies", EntryValidator.CURRENCIES.stream().sorted().toList());
         return "repayments-new";
@@ -130,9 +132,9 @@ public class RepaymentController {
      * {@code distinct()} first, because toMap refuses duplicate keys and one lender may
      * appear on several loans.
      */
-    private Map<UUID, String> lenderNames(Collection<LedgerTransaction> loans) {
+    private Map<UUID, String> lenderNames(Collection<RepayableLoan> loans) {
         return loans.stream()
-                .map(LedgerTransaction::creditor)
+                .map(entry -> entry.loan().creditor())
                 .distinct()
                 .collect(Collectors.toMap(id -> id, this::nameOf));
     }

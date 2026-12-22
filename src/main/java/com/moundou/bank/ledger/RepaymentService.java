@@ -45,12 +45,12 @@ public class RepaymentService {
         this.clock = clock;
     }
 
-    public List<LedgerTransaction> outstandingLoansOwedBy(UUID debtorId) {
+    public List<RepayableLoan> outstandingLoansOwedBy(UUID debtorId) {
 
         Member debtor = members.findById(debtorId).filter(Member::active)
                 .orElseThrow(() -> new NotPermittedException(debtorId, "Member is inactive"));
 
-        List<LedgerTransaction> outstandingLoansOwedBy =  transactions.outstandingLoansOwedBy(debtor.id());
+        List<LedgerTransaction> outstandingLoansOwedBy = transactions.outstandingLoansOwedBy(debtor.id());
 
         Set<UUID> activeCreditorIds = outstandingLoansOwedBy.stream()
                 .map(LedgerTransaction::creditor)
@@ -62,18 +62,19 @@ public class RepaymentService {
 
         return outstandingLoansOwedBy.stream()
                 .filter(tx -> activeCreditorIds.contains(tx.creditor()))
+                .map(loan -> new RepayableLoan(loan, transactions.loanPosition(loan.id()).orElseThrow()))
                 .toList();
 
     }
 
-    public Optional<LedgerTransaction> viewTransaction(UUID debtorId, UUID loanId) {
+    public Optional<RepayableLoan> viewTransaction(UUID debtorId, UUID loanId) {
 
         Member debtor = members.findById(debtorId).filter(Member::active)
                 .orElseThrow(() -> new NotPermittedException(debtorId, "Member is inactive"));
         // this.outstandingLoansOwedBy already leaves out loans whose lender is deactivated,
         // so only the loan asked for has to be picked out of it.
         return this.outstandingLoansOwedBy(debtorId).stream()
-                .filter(t -> t.id().equals(loanId))
+                .filter(entry -> entry.loan().id().equals(loanId))
                 .findFirst();
     }
 
