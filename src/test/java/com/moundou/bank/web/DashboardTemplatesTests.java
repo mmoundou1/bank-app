@@ -201,7 +201,7 @@ class DashboardTemplatesTests {
 
         private HomeLoan loan(boolean viewerIsLender, String other, long amount, LoanAction action, UUID id) {
             return new HomeLoan(new ActiveLoan(id, USD, amount, LocalDate.of(2026, 10, 3), viewerIsLender,
-                    UUID.randomUUID(), other, true, false), action);
+                    UUID.randomUUID(), other, true, false, amount, 0), action);
         }
 
         @Test
@@ -222,6 +222,22 @@ class DashboardTemplatesTests {
                     "You borrowed $15.00 from Dan", "Repayment waiting for Dan",
                     "You borrowed $20.00 from Ben", "/repayments/new?loan=" + owedToBen, "Repay");
             assertThat(page.split("/repayments/new\\?loan=", -1)).as("one Repay link, L7 only").hasSize(2);
+            assertThat(page).as("nothing paid, nothing waiting: no extra words").doesNotContain("still owed", "waiting for Ben");
+        }
+
+        @Test
+        void aLoanPaidInPartShowsWhatIsStillOwedAndWhatIsWaiting() throws Exception {   // SRS 1.20, CR-25
+            UUID loanId = UUID.randomUUID();
+            HomeLoan partly = new HomeLoan(new ActiveLoan(loanId, USD, 10_000, LocalDate.of(2026, 10, 3), false,
+                    UUID.randomUUID(), "Ama", true, false, 7_000, 3_000), LoanAction.REPAY);
+            Harness.model.putAll(Map.of("offline", false, "netLines", List.of(), "loans", List.of(partly)));
+
+            String page = render("home");
+
+            assertThat(page).containsSubsequence(
+                    "You borrowed $100.00 from Ama", "Oct 3, 2026", "$70.00 still owed",
+                    "/repayments/new?loan=" + loanId, "Repay", "$30.00 waiting for Ama");
+            assertThat(elementWith(page, "muted", "$30.00 waiting for Ama")).contains("muted");
         }
     }
 

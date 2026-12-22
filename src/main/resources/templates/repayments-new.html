@@ -13,13 +13,14 @@
                                     it (UI-6). POSTs to /repayments.
 
   Model, step 1:
-    loans          List<LedgerTransaction>  TransactionRepository.outstandingLoansOwedBy(me)
+    loans          List<RepayableLoan>      RepaymentService.outstandingLoansOwedBy(me): each loan with its LoanPosition
     names          Map<UUID, String>        display name of every lender in loans
   Flash, after a successful POST: messageKey + messageArgs (layout :: flash), e.g.
     repayment.sent with {0} the lender's name and {1} the amount.
 
   Model, step 2 (loan present):
     loan           LedgerTransaction        the loan being repaid
+    position       LoanPosition             where that loan stands: owed, waiting, free to pay (SRS 1.20)
     names          Map<UUID, String>        must contain the lender
     submissionKey  UUID                     sent back unchanged (Ledger.Entry-14 applies too)
     currencies     List<String>             as on the entry form
@@ -45,10 +46,15 @@
     <p th:text="#{repayment.intro}">Choose the loan you paid back. The lender confirms it before your balances change.</p>
     <p th:if="${loans.isEmpty()}" class="muted" th:text="#{repayment.none}">You have no outstanding loans to repay.</p>
     <ul class="rows">
-      <li th:each="l : ${loans}">
+      <!-- Each entry is a RepayableLoan: the loan and its LoanPosition (SRS 1.20, CR-25) -->
+      <li th:each="rl : ${loans}" th:with="l=${rl.loan()}, p=${rl.position()}">
         <span>
-          <strong th:text="#{repayment.loan.owed(${names.get(l.creditor())}, ${@formats.amount(l.amountMinor(), l.currency())})}">You owe Ama $20.00</strong><br>
+          <strong th:text="#{repayment.loan.owed(${names.get(l.creditor())}, ${@formats.amount(p.owedMinor(), l.currency())})}">You owe Ama $20.00</strong><br>
           <span class="hint" th:text="#{repayment.loan.date(${@formats.date(l.transactionDate())})}">Borrowed on Sep 28, 2026</span>
+          <th:block th:if="${p.waitingMinor() > 0}">
+            <span class="hint" aria-hidden="true">·</span>
+            <span class="hint" th:text="#{repayment.loan.waiting(${@formats.amount(p.waitingMinor(), l.currency())}, ${names.get(l.creditor())})}">$5.00 waiting for Ama</span>
+          </th:block>
           <span th:if="${l.note() != null}" class="hint" aria-hidden="true">·</span>
           <span th:if="${l.note() != null}" class="hint" th:text="${l.note()}">note</span>
         </span>
@@ -62,17 +68,22 @@
             th:with="lender=${names.get(loan.creditor())},
                      owed=${@formats.amount(loan.amountMinor(), loan.currency())}">
     <p><strong th:text="#{repayment.form.heading(${lender}, ${owed}, ${@formats.date(loan.transactionDate())})}">You are repaying the $20.00 you borrowed from Ama on Sep 28, 2026</strong></p>
+    <!-- What is left on it (SRS 1.20): shown once anything is paid or waiting -->
+    <p th:if="${position.owedMinor() < loan.amountMinor() or position.waitingMinor() > 0}"
+       th:text="${position.waitingMinor() > 0}
+                ? #{repayment.form.leftWaiting(${@formats.amount(position.owedMinor(), loan.currency())}, ${@formats.amount(position.waitingMinor(), loan.currency())}, ${lender})}
+                : #{repayment.form.left(${@formats.amount(position.owedMinor(), loan.currency())})}">$70.00 is still owed, of which $30.00 is waiting for Ama.</p>
     <p th:if="${errors?.containsKey('loan')}" class="error" role="alert" th:text="#{${errors['loan']}}">This loan is no longer outstanding</p>
 
     <form th:action="@{/repayments}" method="post" novalidate>
       <input type="hidden" name="submissionKey" th:value="${submissionKey}">
       <input type="hidden" name="loanId" th:value="${loan.id()}">
 
-      <!-- Pre-filled with the loan's amount (UI-6); a repayment settles it in full (Ledger.Repayment-5, -7) -->
+      <!-- Pre-filled with what is free to pay (UI-6, decided 2026-12-21); any amount up to it (Ledger.Repayment-5, -7) -->
       <label for="amountText" th:text="#{repayment.amount.label}">Amount you repaid</label>
       <input id="amountText" name="amountText" type="text" inputmode="decimal" autocomplete="off"
-             th:value="${repayment?.amountText() ?: @formats.plainAmount(loan.amountMinor(), loan.currency())}">
-      <p class="hint" th:text="#{repayment.amount.hint}">A repayment settles the whole loan, so it is the full amount.</p>
+             th:value="${repayment?.amountText() ?: @formats.plainAmount(position.freeToPayMinor(), loan.currency())}">
+      <p class="hint" th:text="#{repayment.amount.hint}">Enter what you paid: all that is left, or part of it.</p>
       <!-- freeToPay is set only with ledger.repayment.amount.tooMuch; a message without {0} ignores it -->
       <p th:if="${errors?.containsKey('amount')}" class="error" th:text="#{${errors['amount']}(${freeToPay})}">Error</p>
 

@@ -63,9 +63,17 @@
                       ? #{history.direction.YOU_LENT(${loan.otherName()}, ${amount})}
                       : #{history.direction.YOU_BORROWED(${loan.otherName()}, ${amount})}">You lent Ben $50.00</strong><br>
           <span class="hint" th:text="${@formats.date(loan.transactionDate())}">Oct 3, 2026</span>
+          <!-- Paid in part (SRS 1.20, CR-25): the amount left, beside the date -->
+          <th:block th:if="${loan.owedMinor() < loan.amountMinor()}">
+            <span class="hint" aria-hidden="true">·</span>
+            <span class="hint" th:text="#{home.loans.stillOwed(${@formats.amount(loan.owedMinor(), loan.currency())})}">$70.00 still owed</span>
+          </th:block>
         </span>
         <a th:if="${'' + l.action() == 'REPAY'}" th:href="@{/repayments/new(loan=${loan.transactionId()})}"
            th:text="#{home.loans.repay}">Repay</a>
+        <!-- L7 with part of it waiting: Repay stays while something is free to pay (Dashboard 7.2, CR-25) -->
+        <span th:if="${'' + l.action() == 'REPAY' and loan.waitingMinor() > 0}" class="muted"
+              th:text="#{home.loans.partWaiting(${@formats.amount(loan.waitingMinor(), loan.currency())}, ${loan.otherName()})}">$30.00 waiting for Ama</span>
         <span th:if="${'' + l.action() == 'REPAYMENT_WAITING'}" class="muted"
               th:text="#{home.loans.repaymentWaiting(${loan.otherName()})}">Repayment waiting for Ben</span>
         <span th:if="${'' + l.action() == 'LENDER_DEACTIVATED'}" class="muted"

@@ -54,7 +54,9 @@ public class BalanceQueries {
                                l.creditor_id = :viewer AS viewer_is_lender,
                                other.member_id AS other_id, other.display_name AS other_name,
                                lender.status = 'active' AS lender_active,
-                               %s AS repayment_waiting
+                               %s AS repayment_waiting,
+                               l.amount_minor - %s AS owed_minor,
+                               %s AS waiting_minor
                           FROM transaction l
                           JOIN member other  ON other.member_id = CASE WHEN l.creditor_id = :viewer
                                                                        THEN l.debtor_id ELSE l.creditor_id END
@@ -63,6 +65,8 @@ public class BalanceQueries {
                            AND %s
                          ORDER BY l.currency, l.transaction_date, lower(other.display_name), l.transaction_id"""
                         .formatted(TransactionRepository.everythingLeftIsWaiting("l"),
+                                TransactionRepository.paidOn("l"),
+                                TransactionRepository.waitingOn("l"),
                                 TransactionRepository.isOutstandingLoan("l")))
                 .param("viewer", viewer)
                 .query((rs, n) -> new ActiveLoan(
@@ -74,7 +78,9 @@ public class BalanceQueries {
                         rs.getObject("other_id", UUID.class),
                         rs.getString("other_name"),
                         rs.getBoolean("lender_active"),
-                        rs.getBoolean("repayment_waiting")))
+                        rs.getBoolean("repayment_waiting"),
+                        rs.getLong("owed_minor"),
+                        rs.getLong("waiting_minor")))
                 .list();
     }
 

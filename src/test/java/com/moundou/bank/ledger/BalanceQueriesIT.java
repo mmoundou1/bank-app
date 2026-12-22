@@ -193,9 +193,9 @@ class BalanceQueriesIT {
             UUID lent = on(3, 10, ledger.approvedLoan(ama, ben, 5_000, USD));
 
             assertThat(queries.activeLoans(ama)).containsExactly(new ActiveLoan(
-                    lent, USD, 5_000, LocalDate.of(2026, 10, 3), true, ben, "Ben", true, false));
+                    lent, USD, 5_000, LocalDate.of(2026, 10, 3), true, ben, "Ben", true, false, 5_000, 0));
             assertThat(queries.activeLoans(ben)).containsExactly(new ActiveLoan(
-                    lent, USD, 5_000, LocalDate.of(2026, 10, 3), false, ama, "Ama", true, false));
+                    lent, USD, 5_000, LocalDate.of(2026, 10, 3), false, ama, "Ama", true, false, 5_000, 0));
         }
 
         @Test
@@ -227,6 +227,10 @@ class BalanceQueriesIT {
                     .extracting(ActiveLoan::transactionId, ActiveLoan::repaymentWaiting)
                     .containsExactly(tuple(borrowed, false));
 
+            assertThat(queries.activeLoans(ama))
+                    .extracting(ActiveLoan::amountMinor, ActiveLoan::owedMinor, ActiveLoan::waitingMinor)
+                    .containsExactly(tuple(2_000L, 2_000L, 500L));
+
             ledger.repayment(borrowed, 1_500, USD);                                // now everything left is waiting: L6
             assertThat(queries.activeLoans(ama))
                     .extracting(ActiveLoan::transactionId, ActiveLoan::repaymentWaiting)
@@ -238,6 +242,7 @@ class BalanceQueriesIT {
             UUID borrowed = ledger.approvedLoan(ben, ama, 2_000, USD);
             ledger.approve(ledger.repayment(borrowed, 500, USD));
             assertThat(queries.activeLoans(ama)).extracting(ActiveLoan::transactionId).containsExactly(borrowed);
+            assertThat(queries.activeLoans(ama)).extracting(ActiveLoan::owedMinor).containsExactly(1_500L);
 
             ledger.approve(ledger.repayment(borrowed, 1_500, USD));
             assertThat(queries.activeLoans(ama)).isEmpty();

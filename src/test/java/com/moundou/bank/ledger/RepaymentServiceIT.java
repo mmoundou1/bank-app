@@ -189,7 +189,7 @@ class RepaymentServiceIT {
             assertThat(r.amountMinor()).isEqualTo(6_000);
             assertThat(r.status()).isEqualTo(TransactionStatus.PENDING);
             assertThat(repayments.outstandingLoansOwedBy(ben)).as("$40 still free to pay")
-                    .extracting(LedgerTransaction::id).containsExactly(loan);
+                    .extracting(rl -> rl.loan().id()).containsExactly(loan);
         }
 
         @Test
@@ -458,8 +458,8 @@ class RepaymentServiceIT {
 
     @Test
     void theBorrowerSeesTheLoanAndTheLenderDoesNot() {   // T-Repay-1a
-        assertThat(repayments.outstandingLoansOwedBy(ben)).extracting(LedgerTransaction::id).containsExactly(loan);
-        assertThat(repayments.viewTransaction(ben, loan)).map(LedgerTransaction::id).contains(loan);
+        assertThat(repayments.outstandingLoansOwedBy(ben)).extracting(rl -> rl.loan().id()).containsExactly(loan);
+        assertThat(repayments.viewTransaction(ben, loan)).map(rl -> rl.loan().id()).contains(loan);
         assertThat(repayments.outstandingLoansOwedBy(ama)).isEmpty();
         assertThat(repayments.viewTransaction(ama, loan)).isEmpty();
         assertThat(repayments.viewTransaction(ben, UUID.randomUUID())).isEmpty();
@@ -471,9 +471,23 @@ class RepaymentServiceIT {
         deactivate(ama);
 
         assertThat(repayments.outstandingLoansOwedBy(ben))
-                .as("only the loan from the active lender").extracting(LedgerTransaction::id).containsExactly(fromCleo);
+                .as("only the loan from the active lender").extracting(rl -> rl.loan().id()).containsExactly(fromCleo);
         assertThat(repayments.viewTransaction(ben, loan))
                 .as("/repayments/new?loan= for Ama's loan offers nothing to fill in").isEmpty();
+    }
+
+    @Test
+    void eachLoanOnOfferCarriesWhereItStands() {   // SRS 1.20, CR-25: the list and the form show owed and waiting
+        ledger.approve(ledger.repayment(loan, 3_000, USD));
+        ledger.repayment(loan, 2_000, USD);
+
+        assertThat(repayments.outstandingLoansOwedBy(ben)).singleElement()
+                .satisfies(rl -> {
+                    assertThat(rl.loan().id()).isEqualTo(loan);
+                    assertThat(rl.position()).isEqualTo(new LoanPosition(10_000, 3_000, 2_000));
+                });
+        assertThat(repayments.viewTransaction(ben, loan)).map(RepayableLoan::position)
+                .contains(new LoanPosition(10_000, 3_000, 2_000));
     }
 
     @Test
@@ -481,7 +495,7 @@ class RepaymentServiceIT {
         deactivate(ama);
         assertThat(repayments.outstandingLoansOwedBy(ben)).isEmpty();
         jdbc.sql("UPDATE member SET status = 'active' WHERE member_id = :m").param("m", ama).update();
-        assertThat(repayments.outstandingLoansOwedBy(ben)).extracting(LedgerTransaction::id).containsExactly(loan);
+        assertThat(repayments.outstandingLoansOwedBy(ben)).extracting(rl -> rl.loan().id()).containsExactly(loan);
     }
 
     // ---- retries and races ------------------------------------------------------------
