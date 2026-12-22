@@ -124,7 +124,14 @@ class DashboardTemplatesTests {
             String page = render("home");
 
             assertThat(page).containsSubsequence("You owe €15.00", "You're owed $30.00", "You're owed FCFA10,000");
-            assertThat(page).doesNotContain("-1", "−", "Offline", "all square");
+            // Only the net section is searched for a minus sign: the page also carries the
+            // sign-out form's random CSRF token, which now and then contains "-1" (the
+            // flaky failure first seen on PR #42's run, and again on 2026-12-22).
+            int start = page.indexOf("<section id=\"net\">");
+            assertThat(start).as("the net section").isNotNegative();
+            String net = page.substring(start, page.indexOf("</section>", start));
+            assertThat(net).doesNotContain("-1", "−");
+            assertThat(page).doesNotContain("Offline", "all square");
         }
 
         @Test
