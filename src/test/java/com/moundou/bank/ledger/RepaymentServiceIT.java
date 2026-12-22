@@ -102,6 +102,12 @@ class RepaymentServiceIT {
         return ((Outcome.Recorded) outcome).transaction();
     }
 
+    /** The free-to-pay amount the service reported, when the amount was more than that. */
+    Outcome.TooMuch tooMuch(Outcome outcome) {
+        assertThat(outcome).isInstanceOf(Outcome.TooMuch.class);
+        return (Outcome.TooMuch) outcome;
+    }
+
     Map<String, String> rejected(Outcome outcome) {
         assertThat(outcome).isInstanceOf(Outcome.Rejected.class);
         return ((Outcome.Rejected) outcome).fieldErrors();
@@ -177,6 +183,41 @@ class RepaymentServiceIT {
         }
 
         @Test
+        void lessThanTheLoanIsRecorded() {   // T-Repay-5a (SRS 1.20: previously refused)
+            LedgerTransaction r = recorded(submit(ben, repay(loan, "60.00", "USD")));
+
+            assertThat(r.amountMinor()).isEqualTo(6_000);
+            assertThat(r.status()).isEqualTo(TransactionStatus.PENDING);
+            assertThat(repayments.outstandingLoansOwedBy(ben)).as("$40 still free to pay")
+                    .extracting(rl -> rl.loan().id()).containsExactly(loan);
+        }
+
+        @Test
+        void aSecondRepaymentWhileTheFirstIsWaiting() {   // T-Repay-8e (SRS 1.20), decision 1 option B
+            recorded(submit(ben, repay(loan, "30.00", "USD")));
+            recorded(submit(ben, repay(loan, "70.00", "USD")));
+
+            assertThat(repaymentsOfTheLoan()).isEqualTo(2);
+            assertThat(repayments.outstandingLoansOwedBy(ben)).as("nothing left free to pay").isEmpty();
+        }
+
+        @Test
+        void exactlyWhatIsFreeToPayIsRecordedWhileOthersWait() {   // T-Repay-7c, second half
+            UUID big = ledger.approvedLoan(ama, ben, 100_000, USD);
+            ledger.repayment(big, 20_000, USD);
+            ledger.repayment(big, 30_000, USD);
+
+            assertThat(recorded(submit(ben, repay(big, "500.00", "USD"))).amountMinor()).isEqualTo(50_000);
+        }
+
+        @Test
+        void aLoanPaidInPartCanBePaidAgain() {   // T-Repay-4a, the borrower's side
+            ledger.approve(ledger.repayment(loan, 3_000, USD));
+
+            assertThat(recorded(submit(ben, repay(loan, "70.00", "USD"))).amountMinor()).isEqualTo(7_000);
+        }
+
+        @Test
         void aLoanWhoseRepaymentWasDeclinedCanBeRepaidAgain() {   // T-Repay-8e
             ledger.decline(ledger.repayment(loan));
             recorded(submit(ben, repay(loan, "100.00", "USD")));
@@ -203,16 +244,36 @@ class RepaymentServiceIT {
     class Refused {
 
         @Test
-        void lessThanTheLoan() {   // T-Repay-5a
-            assertThat(rejected(submit(ben, repay(loan, "60.00", "USD"))))
-                    .containsExactly(Map.entry("amount", "ledger.repayment.amount.mismatch"));
+        void moreThanTheLoan() {   // T-Repay-7a
+            assertThat(tooMuch(submit(ben, repay(loan, "120.00", "USD"))))
+                    .isEqualTo(new Outcome.TooMuch(10_000, USD));
             assertThat(repaymentsOfTheLoan()).isZero();
         }
 
         @Test
-        void moreThanTheLoan() {   // T-Repay-7a
-            assertThat(rejected(submit(ben, repay(loan, "120.00", "USD"))))
-                    .containsEntry("amount", "ledger.repayment.amount.mismatch");
+        void moreThanIsFreeToPayWhileOthersWait() {   // T-Repay-7c, first half
+            UUID big = ledger.approvedLoan(ama, ben, 100_000, USD);
+            ledger.repayment(big, 20_000, USD);
+            ledger.repayment(big, 30_000, USD);
+
+            assertThat(tooMuch(submit(ben, repay(big, "500.01", "USD"))))
+                    .as("the amount in the message is what is free to pay, not what is owed")
+                    .isEqualTo(new Outcome.TooMuch(50_000, USD));
+            assertThat(alerts()).isZero();
+        }
+
+        @Test
+        void moreThanIsLeftOnALoanPaidInPart() {   // T-Repay-7a after a partial repayment
+            ledger.approve(ledger.repayment(loan, 3_000, USD));
+
+            assertThat(tooMuch(submit(ben, repay(loan, "70.01", "USD"))))
+                    .isEqualTo(new Outcome.TooMuch(7_000, USD));
+        }
+
+        @Test
+        void zeroIsNotARepayment() {   // Ledger.Repayment-5: a positive amount
+            assertThat(rejected(submit(ben, repay(loan, "0.00", "USD"))))
+                    .containsExactly(Map.entry("amount", Amounts.NOT_POSITIVE));
             assertThat(repaymentsOfTheLoan()).isZero();
         }
 
@@ -255,7 +316,17 @@ class RepaymentServiceIT {
         }
 
         @Test
+        void aLoanWhoseUndoIsWaiting() {   // T-Repay-10c, Ledger.Repayment-10 (SRS 1.20)
+            ledger.correction(loan);                                           // pending
+
+            assertThat(rejected(submit(ben, repay(loan, "10.00", "USD"))))
+                    .containsExactly(Map.entry("loan", "ledger.repayment.loan.notOutstanding"));
+            assertThat(repaymentsOfTheLoan()).isZero();
+        }
+
+        @Test
         void aLoanThatAlreadyHasARepaymentPending() {   // T-Repay-8e, a second tab
+            // Everything left is waiting, so nothing is free to pay: the loan is not on offer.
             recorded(submit(ben, repay(loan, "100.00", "USD")));
             assertThat(rejected(submit(ben, repay(loan, "100.00", "USD"))))
                     .containsEntry("loan", "ledger.repayment.loan.notOutstanding");
@@ -387,8 +458,8 @@ class RepaymentServiceIT {
 
     @Test
     void theBorrowerSeesTheLoanAndTheLenderDoesNot() {   // T-Repay-1a
-        assertThat(repayments.outstandingLoansOwedBy(ben)).extracting(LedgerTransaction::id).containsExactly(loan);
-        assertThat(repayments.viewTransaction(ben, loan)).map(LedgerTransaction::id).contains(loan);
+        assertThat(repayments.outstandingLoansOwedBy(ben)).extracting(rl -> rl.loan().id()).containsExactly(loan);
+        assertThat(repayments.viewTransaction(ben, loan)).map(rl -> rl.loan().id()).contains(loan);
         assertThat(repayments.outstandingLoansOwedBy(ama)).isEmpty();
         assertThat(repayments.viewTransaction(ama, loan)).isEmpty();
         assertThat(repayments.viewTransaction(ben, UUID.randomUUID())).isEmpty();
@@ -400,9 +471,23 @@ class RepaymentServiceIT {
         deactivate(ama);
 
         assertThat(repayments.outstandingLoansOwedBy(ben))
-                .as("only the loan from the active lender").extracting(LedgerTransaction::id).containsExactly(fromCleo);
+                .as("only the loan from the active lender").extracting(rl -> rl.loan().id()).containsExactly(fromCleo);
         assertThat(repayments.viewTransaction(ben, loan))
                 .as("/repayments/new?loan= for Ama's loan offers nothing to fill in").isEmpty();
+    }
+
+    @Test
+    void eachLoanOnOfferCarriesWhereItStands() {   // SRS 1.20, CR-25: the list and the form show owed and waiting
+        ledger.approve(ledger.repayment(loan, 3_000, USD));
+        ledger.repayment(loan, 2_000, USD);
+
+        assertThat(repayments.outstandingLoansOwedBy(ben)).singleElement()
+                .satisfies(rl -> {
+                    assertThat(rl.loan().id()).isEqualTo(loan);
+                    assertThat(rl.position()).isEqualTo(new LoanPosition(10_000, 3_000, 2_000));
+                });
+        assertThat(repayments.viewTransaction(ben, loan)).map(RepayableLoan::position)
+                .contains(new LoanPosition(10_000, 3_000, 2_000));
     }
 
     @Test
@@ -410,7 +495,7 @@ class RepaymentServiceIT {
         deactivate(ama);
         assertThat(repayments.outstandingLoansOwedBy(ben)).isEmpty();
         jdbc.sql("UPDATE member SET status = 'active' WHERE member_id = :m").param("m", ama).update();
-        assertThat(repayments.outstandingLoansOwedBy(ben)).extracting(LedgerTransaction::id).containsExactly(loan);
+        assertThat(repayments.outstandingLoansOwedBy(ben)).extracting(rl -> rl.loan().id()).containsExactly(loan);
     }
 
     // ---- retries and races ------------------------------------------------------------
@@ -448,6 +533,20 @@ class RepaymentServiceIT {
             assertThat(outcomes).as("run %d", run).filteredOn(o -> o instanceof Outcome.Recorded).hasSize(1);
             assertThat(outcomes).filteredOn(o -> o instanceof Outcome.Rejected).singleElement()
                     .isEqualTo(new Outcome.Rejected(Map.of("loan", "ledger.repayment.loan.notOutstanding")));
+            assertThat(repaymentsOfTheLoan()).isOne();
+        }
+    }
+
+    @Test
+    void twoPartialRepaymentsRacingForTheSameFreeAmount() throws Exception {   // T-Repay-8b (SRS 1.20)
+        for (int run = 0; run < 50; run++) {
+            amaLentBenOneHundredDollars();
+            List<Outcome> outcomes = together(2, () -> submit(ben, repay(loan, "60.00", "USD")));
+
+            assertThat(outcomes).as("run %d", run).filteredOn(o -> o instanceof Outcome.Recorded).hasSize(1);
+            assertThat(outcomes).as("run %d: the second reads the bar after the first", run)
+                    .filteredOn(o -> o instanceof Outcome.TooMuch).singleElement()
+                    .isEqualTo(new Outcome.TooMuch(4_000, USD));
             assertThat(repaymentsOfTheLoan()).isOne();
         }
     }

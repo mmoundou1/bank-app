@@ -448,6 +448,36 @@ class DualConfirmationServiceIT {
         }
 
         @Test
+        void twoPartialRepaymentsSettleTheLoanTogether() {                      // T-Repay-4a (SRS 1.20)
+            UUID other = ledger.approvedLoan(ama, cleo, 900, USD);
+            UUID first = ledger.repayment(other, 300, USD);
+            UUID second = ledger.repayment(other, 600, USD);
+
+            assertThat(service.approve(ama, first)).isInstanceOf(Outcome.Recorded.class);
+            assertThat(ledger.repository().loanLifecycle(other)).isEqualTo(LoanLifecycle.OUTSTANDING);
+            assertThat(net(cleo)).isEqualTo(-600);
+
+            assertThat(service.approve(ama, second)).isInstanceOf(Outcome.Recorded.class);
+            assertThat(ledger.repository().loanLifecycle(other)).isEqualTo(LoanLifecycle.SETTLED);
+            assertThat(net(cleo)).isZero();
+        }
+
+        @Test
+        void aRepaymentWorthMoreThanIsStillOwedIsRefusedAtApprovalAndStaysPending() {   // Ledger.Repayment-10, INT-5
+            // Not reachable through RepaymentService, which counts what is waiting. Written
+            // directly here to check the second guard, under the lock at approval.
+            UUID other = ledger.approvedLoan(ama, cleo, 900, USD);
+            UUID first = ledger.repayment(other, 600, USD);
+            UUID second = ledger.repayment(other, 600, USD);
+            service.approve(ama, first);
+
+            assertThat(service.approve(ama, second))
+                    .isEqualTo(new Outcome.Rejected("ledger.repayment.loan.notOutstanding"));
+            assertThat(ledger.status(second)).isEqualTo(TransactionStatus.PENDING);
+            assertThat(net(cleo)).as("only the first counts").isEqualTo(-300);
+        }
+
+        @Test
         void theRefusedRepaymentCanStillBeDeclinedOrCancelled() {               // Ledger.Repayment-10
             UUID again = ledger.repayment(lent);
             service.approve(ama, repaid);
@@ -514,6 +544,44 @@ class DualConfirmationServiceIT {
             assertThat(service.approve(ama, correction)).isInstanceOf(Outcome.Recorded.class);
             assertThat(ledger.repository().loanLifecycle(lent)).isEqualTo(LoanLifecycle.REVERSED);
             assertThat(net(ama)).isZero();
+        }
+
+        @Test
+        void aLoanPaidInPartCannotBeCorrected() {                              // T-Hist-11a (SRS 1.20)
+            ledger.approve(ledger.repayment(lent, 300, USD));
+            UUID correction = ledger.correction(lent);
+
+            assertThat(service.approve(ama, correction))
+                    .isEqualTo(new Outcome.Rejected("ledger.history.correction.conflictsWithRepayment"));
+            assertThat(ledger.status(correction)).isEqualTo(TransactionStatus.PENDING);
+        }
+
+        @Test
+        void aLoanWithARepaymentWaitingCannotBeCorrectedUntilItIsDecided() {   // T-Hist-11h (SRS 1.20)
+            UUID waiting = ledger.repayment(lent, 300, USD);
+            UUID correction = ledger.correction(lent);
+
+            assertThat(service.approve(ama, correction))
+                    .isEqualTo(new Outcome.Rejected("ledger.history.correction.conflictsWithRepayment"));
+
+            ledger.decline(waiting);
+            assertThat(service.approve(ama, correction)).isInstanceOf(Outcome.Recorded.class);
+            assertThat(ledger.repository().loanLifecycle(lent)).isEqualTo(LoanLifecycle.REVERSED);
+        }
+
+        @Test
+        void undoingOneOfSeveralRepaymentsBringsBackOnlyItsAmount() {          // T-Hist-9d (SRS 1.20)
+            UUID january = ledger.approve(ledger.repayment(lent, 200, USD));
+            ledger.approve(ledger.repayment(lent, 300, USD));
+            ledger.approve(ledger.repayment(lent, 400, USD));
+            assertThat(ledger.repository().loanLifecycle(lent)).isEqualTo(LoanLifecycle.SETTLED);
+
+            UUID undoJanuary = ledger.correction(january);                     // Ama raises it; Ben decides
+            assertThat(service.approve(ben, undoJanuary)).isInstanceOf(Outcome.Recorded.class);
+
+            assertThat(ledger.repository().loanLifecycle(lent)).isEqualTo(LoanLifecycle.OUTSTANDING);
+            assertThat(ledger.repository().loanPosition(lent)).contains(new LoanPosition(900, 700, 0));
+            assertThat(net(ben)).isEqualTo(-200);
         }
 
         @Test
@@ -671,10 +739,11 @@ class DualConfirmationServiceIT {
     }
 
     /**
-     * T-Hist-11g. A repayment of a loan and a correction of the same loan, both pending,
-     * approved at the same moment, 50 times over. Both lock the loan, so exactly one is
-     * approved and the other is refused with its own message; the loan is never both
-     * Settled and Reversed (INT-5).
+     * T-Hist-11g. A repayment of a loan and a correction of the same loan, both pending
+     * (written directly: since SRS 1.20 each blocks the other's submission), approved at
+     * the same moment, 50 times over. Both lock the loan, so the loan is never both repaid
+     * and Reversed (INT-5). Since SRS 1.20 the correction can't win either way round: a
+     * repayment still pending blocks it as surely as an approved one (Ledger.History-11).
      */
     @Test
     void aRepaymentAndACorrectionOfOneLoanNeverBothCount() throws Exception {
@@ -691,17 +760,10 @@ class DualConfirmationServiceIT {
 
                 Outcome repaid = a.get();
                 Outcome corrected = b.get();
-                assertThat(List.of(repaid, corrected)).as("round %d", round)
-                        .filteredOn(o -> o instanceof Outcome.Recorded).hasSize(1);
-                if (repaid instanceof Outcome.Recorded) {
-                    assertThat(corrected).as("round %d", round)
-                            .isEqualTo(new Outcome.Rejected("ledger.history.correction.conflictsWithRepayment"));
-                    assertThat(ledger.repository().loanLifecycle(lent)).isEqualTo(LoanLifecycle.SETTLED);
-                } else {
-                    assertThat(repaid).as("round %d", round)
-                            .isEqualTo(new Outcome.Rejected("ledger.repayment.loan.notOutstanding"));
-                    assertThat(ledger.repository().loanLifecycle(lent)).isEqualTo(LoanLifecycle.REVERSED);
-                }
+                assertThat(repaid).as("round %d", round).isInstanceOf(Outcome.Recorded.class);
+                assertThat(corrected).as("round %d", round)
+                        .isEqualTo(new Outcome.Rejected("ledger.history.correction.conflictsWithRepayment"));
+                assertThat(ledger.repository().loanLifecycle(lent)).isEqualTo(LoanLifecycle.SETTLED);
                 assertThat(net(ben)).as("round %d", round).isZero();
             }
         } finally {

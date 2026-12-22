@@ -71,7 +71,7 @@ class DashboardWebTests {
     final TransactionQueue queue = new TransactionQueue(List.of(), List.of(), Map.of());
     final List<NetLine> lines = List.of(new NetLine(USD, 3_000));
     final List<HomeLoan> loans = List.of(new HomeLoan(new ActiveLoan(UUID.randomUUID(), USD, 5_000,
-            LocalDate.of(2026, 10, 3), true, BEN, "Ben", true, false), LoanAction.NONE));
+            LocalDate.of(2026, 10, 3), true, BEN, "Ben", true, false, 5_000, 0), LoanAction.NONE));
 
     // ---- who reaches the screens ---------------------------------------------------------
 

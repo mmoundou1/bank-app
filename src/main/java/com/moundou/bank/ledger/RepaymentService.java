@@ -27,6 +27,7 @@ public class RepaymentService {
 
         record Recorded(LedgerTransaction transaction, boolean alreadyRecorded) implements Outcome { }
         record Rejected(Map<String, String> fieldErrors) implements Outcome { }
+        record TooMuch(long freeToPayMinor, Currency currency) implements Outcome { }
 
     }
 
@@ -44,12 +45,12 @@ public class RepaymentService {
         this.clock = clock;
     }
 
-    public List<LedgerTransaction> outstandingLoansOwedBy(UUID debtorId) {
+    public List<RepayableLoan> outstandingLoansOwedBy(UUID debtorId) {
 
         Member debtor = members.findById(debtorId).filter(Member::active)
                 .orElseThrow(() -> new NotPermittedException(debtorId, "Member is inactive"));
 
-        List<LedgerTransaction> outstandingLoansOwedBy =  transactions.outstandingLoansOwedBy(debtor.id());
+        List<LedgerTransaction> outstandingLoansOwedBy = transactions.outstandingLoansOwedBy(debtor.id());
 
         Set<UUID> activeCreditorIds = outstandingLoansOwedBy.stream()
                 .map(LedgerTransaction::creditor)
@@ -61,18 +62,19 @@ public class RepaymentService {
 
         return outstandingLoansOwedBy.stream()
                 .filter(tx -> activeCreditorIds.contains(tx.creditor()))
+                .map(loan -> new RepayableLoan(loan, transactions.loanPosition(loan.id()).orElseThrow()))
                 .toList();
 
     }
 
-    public Optional<LedgerTransaction> viewTransaction(UUID debtorId, UUID loanId) {
+    public Optional<RepayableLoan> viewTransaction(UUID debtorId, UUID loanId) {
 
         Member debtor = members.findById(debtorId).filter(Member::active)
                 .orElseThrow(() -> new NotPermittedException(debtorId, "Member is inactive"));
         // this.outstandingLoansOwedBy already leaves out loans whose lender is deactivated,
         // so only the loan asked for has to be picked out of it.
         return this.outstandingLoansOwedBy(debtorId).stream()
-                .filter(t -> t.id().equals(loanId))
+                .filter(entry -> entry.loan().id().equals(loanId))
                 .findFirst();
     }
 
@@ -124,11 +126,18 @@ public class RepaymentService {
             return new Outcome.Rejected(errors);
         }
 
+        Optional<LoanPosition> position = transactions.loanPosition(loanID);
+        if (position.isEmpty()) {
+            errors.put("loan", "ledger.repayment.loan.notOutstanding");
+            return new Outcome.Rejected(errors);
+        }
+        LoanPosition loanPosition = position.get();
+
         // The three facts, read under the loan's lock, then one question to RepaymentRules,
         // the same one Home asks for its Repay link (rules L4 to L7), so the two can't disagree.
         boolean viewerIsBorrower = lockedItem.debtor().equals(actorId);
         boolean lenderActive = members.findById(lockedItem.creditor()).map(Member::active).orElse(false);
-        boolean repaymentWaiting = transactions.hasPendingRepayment(loanID);
+        boolean repaymentWaiting = loanPosition.freeToPayMinor() == 0;
 
         String refusal = switch (RepaymentRules.check(viewerIsBorrower, lenderActive, repaymentWaiting)) {
             case REPAY -> null;                                                        // carry on
@@ -159,14 +168,13 @@ public class RepaymentService {
 
         }
 
-        if(amount != lockedItem.amountMinor()) {
-            errors.put("amount", "ledger.repayment.amount.mismatch");
-            return new Outcome.Rejected(errors);
-        }
-
         if (!currency.equals(lockedItem.currency())) {
             errors.put("currency", "ledger.repayment.currency.mismatch");
             return new Outcome.Rejected(errors);
+        }
+
+        if (!loanPosition.allows(amount)) {
+            return new Outcome.TooMuch(loanPosition.freeToPayMinor(), currency);
         }
 
         NewTransaction repayment = new NewTransaction(UUID.randomUUID(),

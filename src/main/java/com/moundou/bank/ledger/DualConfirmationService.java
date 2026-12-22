@@ -72,10 +72,13 @@ public class DualConfirmationService {
         switch (transition) {
             case TransactionStateMachine.Transition.AllowedTo allowedTo -> {
 
-                if (loanId != null && transactions.loanLifecycle(loanId) != LoanLifecycle.OUTSTANDING)
-                    return new Outcome.Rejected("ledger.repayment.loan.notOutstanding");
+                if (loanId != null) {
+                    LoanPosition position = transactions.loanPosition(loanId).orElse(null);
+                    if (position == null || lockedItem.amountMinor() > position.owedMinor())
+                        return new Outcome.Rejected("ledger.repayment.loan.notOutstanding");
+                }
 
-                if(correctsTransactionId != null) {
+                if (correctsTransactionId != null) {
                     // Second guard behind CompensationService (CR-17): a correction of a
                     // correction is refused when raised, and refused here too in case one
                     // was written some other way. The schema does not prevent it.
@@ -85,9 +88,13 @@ public class DualConfirmationService {
                     if (transactions.hasApprovedCorrection(correctsTransactionId))
                         return new Outcome.Rejected("ledger.history.correction.alreadyCorrected");
 
-                    if (target.kind() == TransactionKind.LOAN
-                            && transactions.loanLifecycle(target.id()) == LoanLifecycle.SETTLED)
-                        return new Outcome.Rejected("ledger.history.correction.conflictsWithRepayment");
+                    if (target.kind() == TransactionKind.LOAN) {
+                        LoanPosition position = transactions.loanPosition(target.id()).orElse(null);
+                        if (position == null
+                                || position.paidMinor() > 0
+                                || position.waitingMinor() > 0)
+                            return new Outcome.Rejected("ledger.history.correction.conflictsWithRepayment");
+                    }
                 }
 
                 transactions.recordHistory(transactionId, TransactionStatus.PENDING, allowedTo.to(), actorId);
@@ -96,15 +103,14 @@ public class DualConfirmationService {
 
                 return new Outcome.Recorded(lockedItem);
             }
-
             case TransactionStateMachine.Transition.NotPending notPending -> {
                 return new Outcome.Rejected("ledger.approval.notPending");
             }
-
-            case TransactionStateMachine.Transition.WrongActor wrongActor ->
-                    throw new NotPermittedException(actorId, "Action not permitted");
-
+            case TransactionStateMachine.Transition.WrongActor wrongActor -> {
+                throw new NotPermittedException(actorId, "Action not permitted");
+            }
         }
+
     }
 
     @Transactional

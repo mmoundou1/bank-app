@@ -121,8 +121,14 @@ class UndoRulesTests {
         }
     }
 
+    /**
+     * Question 5 (Ledger.History-11, SRS 1.20): does the loan have repayments? A loan
+     * can't be undone while any repayment of it is approved and not undone, whatever its
+     * amount, or still waiting for a decision. Before SRS 1.20 only an approved one
+     * counted, because it always settled the loan in full.
+     */
     @Nested
-    class Question4_IsItASettledLoan {
+    class Question5_DoesTheLoanHaveRepayments {
 
         @Test
         void aLoanWithAnApprovedRepaymentMustHaveItsRepaymentUndoneFirst() {    // T-Hist-11a
@@ -131,11 +137,29 @@ class UndoRulesTests {
         }
 
         @Test
-        void aRepaymentThatDidNotCountDoesNotSettleTheLoan() {
+        void aRepaymentStillWaitingBlocksTheLoanToo() {                         // T-Hist-11h (SRS 1.20)
             LedgerTransaction loan = loan(APPROVED);
-            for (TransactionStatus status : List.of(PENDING, DECLINED, CANCELLED)) {
+            assertThat(check(loan, repaymentOf(loan, PENDING))).isEqualTo(new Refused(REPAYMENT_FIRST));
+        }
+
+        @Test
+        void aDeclinedOrCancelledRepaymentDoesNot() {
+            LedgerTransaction loan = loan(APPROVED);
+            for (TransactionStatus status : List.of(DECLINED, CANCELLED)) {
                 assertThat(check(loan, repaymentOf(loan, status))).as(status.name()).isEqualTo(new Undoable());
             }
+        }
+
+        @Test
+        void oneOfSeveralRepaymentsCanBeUndoneOnItsOwn() {                      // T-Hist-9d (SRS 1.20)
+            LedgerTransaction loan = loan(APPROVED);
+            LedgerTransaction january = repaymentOf(loan, APPROVED);
+            LedgerTransaction february = repaymentOf(loan, APPROVED);
+            LedgerTransaction march = repaymentOf(loan, APPROVED);
+
+            assertThat(check(january, loan, january, february, march)).isEqualTo(new Undoable());
+            assertThat(check(loan, january, correctionOf(january, APPROVED), february, march))
+                    .as("the others still block the loan").isEqualTo(new Refused(REPAYMENT_FIRST));
         }
 
         @Test
