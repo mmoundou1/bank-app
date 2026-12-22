@@ -125,12 +125,12 @@ public class RepaymentService {
             return new Outcome.Rejected(errors);
         }
 
-        Optional<LoanPosition> optionalOfLoanPosition = transactions.loanPosition(loanID);
-        if (optionalOfLoanPosition.isEmpty()) {
+        Optional<LoanPosition> position = transactions.loanPosition(loanID);
+        if (position.isEmpty()) {
             errors.put("loan", "ledger.repayment.loan.notOutstanding");
             return new Outcome.Rejected(errors);
         }
-        LoanPosition loanPosition = optionalOfLoanPosition.get();
+        LoanPosition loanPosition = position.get();
 
         // The three facts, read under the loan's lock, then one question to RepaymentRules,
         // the same one Home asks for its Repay link (rules L4 to L7), so the two can't disagree.
@@ -167,8 +167,8 @@ public class RepaymentService {
 
         }
 
-        if (amount <= 0) {
-            errors.put("amount", "ledger.repayment.amount.mismatch");
+        if (!currency.equals(lockedItem.currency())) {
+            errors.put("currency", "ledger.repayment.currency.mismatch");
             return new Outcome.Rejected(errors);
         }
 

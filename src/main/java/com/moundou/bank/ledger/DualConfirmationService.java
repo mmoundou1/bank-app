@@ -73,12 +73,9 @@ public class DualConfirmationService {
             case TransactionStateMachine.Transition.AllowedTo allowedTo -> {
 
                 if (loanId != null) {
-                    if (transactions.loanLifecycle(loanId) != LoanLifecycle.OUTSTANDING)
-                        return new Outcome.Rejected("ledger.repayment.loan.notOutstanding");
-
                     LoanPosition position = transactions.loanPosition(loanId).orElse(null);
                     if (position == null || lockedItem.amountMinor() > position.owedMinor())
-                        return new Outcome.Rejected("ledger.repayment.amount.tooMuch");
+                        return new Outcome.Rejected("ledger.repayment.loan.notOutstanding");
                 }
 
                 if (correctsTransactionId != null) {
